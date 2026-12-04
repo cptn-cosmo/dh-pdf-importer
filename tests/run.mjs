@@ -62,8 +62,48 @@ const EXPECTED = {
     // grouped under PASSIVES / ACTIONS / REACTIONS, ancestry cards in two columns under a centred title, and
     // heading fonts that map their space glyph to "$" or "2"
     '@SRC/Archibalds_Almanac_of_Adversaries_v1.1-2.pdf::images': { images: true, adversary: 286, environment: 23, ancestry: 6, journal: 1, attacks: 286, withFeatures: 286, withHp: 286, withStress: 286, hordeDamage: 16 },
-    '@SRC/COTBR_Book_Pages.pdf': { weapon: 48, secondary: 20, armor: 8, adversary: 11, environment: 10, journal: 1, attacks: 11, withHp: 11, withStress: 11, withFeatures: 11, hordeDamage: 1 }
+    '@SRC/COTBR_Book_Pages.pdf': { weapon: 48, secondary: 20, armor: 8, adversary: 11, environment: 10, journal: 1, attacks: 11, withHp: 11, withStress: 11, withFeatures: 11, hordeDamage: 1 },
+    // Google Docs export in a monospaced, justified font: word gaps line up into false column gutters
+    '@SRC/VAULTBREAKERS_-CURIOS-CONJURED-CARNIVAL.pdf': { adversary: 16, journal: 1 }
 };
+
+// Text that must come out of the journal whole and in order. readAloud phrases must also sit inside a
+// read-aloud box. Both samples here box their read-aloud text; none of the samples checked so far has an
+// unboxed passage (cue line, then italic or coloured text), which is covered by tests/unit/journal.test.mjs.
+const JOURNAL_CHECKS = {
+    '@SRC/VAULTBREAKERS_-CURIOS-CONJURED-CARNIVAL.pdf': {
+        phrases: [
+            'Themes: Heist, espionage, infiltration, teamwork',
+            'Touchstones: The Wild Beyond the Witchlight, Ocean’s 11 Series, James Bond, Now You See Me',
+            'Curio’s Conjured Carnival — a dimension-hopping fair — appears in Varrisgate, settling neatly into the space reserved for it in the city.',
+            'The projection glitches. “Details and gear are on the way.” Then it vanishes.'
+        ],
+        readAloud: [
+            'Varrisgate is a city of spectacle, where magic and industry thrive side by side.',
+            'A shadowy figure flickers to life in the middle of your hideout.',
+            'A small arcane rift splits open above your table.'
+        ]
+    }
+};
+
+/** Journal HTML as plain text: block elements separate words, inline ones don't. */
+const plainText = html =>
+    html
+        .replace(/<\/?(?:p|h\d|li|ul|ol|td|th|tr|table|blockquote|section|br)\b[^>]*>/g, ' ')
+        .replace(/<[^>]+>/g, '')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&amp;/g, '&')
+        .replace(/\s+/g, ' ');
+
+/** Phrases of a journal check that are missing from the journal (read-aloud ones also outside a read-aloud box). */
+function missingPhrases(journal, { phrases = [], readAloud = [] }) {
+    const html = journal?.pages.map(p => p.html).join('\n') ?? '';
+    const text = plainText(html);
+    const boxed = [...html.matchAll(/<blockquote class="dhpi-read-aloud"[^>]*>([\s\S]*?)<\/blockquote>/g)].map(m => plainText(m[1])).join(' ');
+    return [...phrases.filter(p => !text.includes(p)), ...readAloud.filter(p => !boxed.includes(p)).map(p => `(read-aloud) ${p}`)];
+}
 
 const hasTesseract = (() => {
     try {
@@ -103,11 +143,15 @@ for (const [file, { ocr, recover, images, ...expected }] of Object.entries(EXPEC
         if (e.secondary) actual.secondary = (actual.secondary ?? 0) + 1;
         if (e.ocr && e.kind !== 'journal') actual.ocrEntries = (actual.ocrEntries ?? 0) + 1;
         if (e.kind === 'journal') actual.tables = e.pages.reduce((n, p) => n + (p.html.match(/<table>/g) ?? []).length, 0);
+        if (e.kind === 'journal') actual.readAloud = e.pages.reduce((n, p) => n + (p.html.match(/class="dhpi-read-aloud"/g) ?? []).length, 0);
+        if (e.kind === 'journal') actual.sidebars = e.pages.reduce((n, p) => n + (p.html.match(/class="dhpi-sidebar"/g) ?? []).length, 0);
         if (e.warnings?.some(w => w.includes('[?]'))) actual.missingGlyphs = (actual.missingGlyphs ?? 0) + 1;
         buildDocument(e, { attribution: result.attribution });
     }
     const wrong = Object.entries(expected).filter(([k, v]) => (actual[k] ?? 0) !== v);
-    if (wrong.length) failures++;
-    console.log(`${wrong.length ? 'FAIL' : 'ok  '} ${file}${wrong.map(([k, v]) => ` ${k}: expected ${v}, got ${actual[k] ?? 0}`).join(',')}`);
+    const missing = JOURNAL_CHECKS[file] ? missingPhrases(result.entries.find(e => e.kind === 'journal'), JOURNAL_CHECKS[file]) : [];
+    if (wrong.length || missing.length) failures++;
+    console.log(`${wrong.length || missing.length ? 'FAIL' : 'ok  '} ${file}${wrong.map(([k, v]) => ` ${k}: expected ${v}, got ${actual[k] ?? 0}`).join(',')}`);
+    for (const phrase of missing) console.log(`     missing phrase: ${phrase}`);
 }
 process.exit(failures ? 1 : 0);

@@ -29,7 +29,8 @@
         "scripts/main.mjs"
     ],
     "styles": [
-        "styles/importer.css"
+        "styles/importer.css",
+        "styles/journal.css"
     ],
     "languages": [
         {

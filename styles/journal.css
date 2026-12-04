@@ -1,0 +1,39 @@
+/*
+ * Read-aloud and sidebar boxes in imported journal pages (see scripts/parsers/journal.mjs). The importer sets
+ * --dhpi-accent on each box to the book's accent colour; without one a muted red is used. Text colour is
+ * inherited, so the boxes follow Foundry's light and dark themes. Without this module the boxes are still
+ * shown as blockquotes.
+ */
+.journal-entry-page blockquote.dhpi-read-aloud,
+.journal-entry-page blockquote.dhpi-sidebar {
+    --dhpi-box-accent: var(--dhpi-accent, #8a2a1d);
+    border: 1px solid var(--dhpi-box-accent);
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--dhpi-box-accent) 10%, transparent);
+    box-shadow: none;
+    padding: 0.4em 0.9em 0.6em;
+    margin: 0.75em 0;
+    font-style: normal;
+    color: inherit;
+}
+
+.journal-entry-page blockquote.dhpi-read-aloud > :first-child,
+.journal-entry-page blockquote.dhpi-sidebar > :first-child {
+    margin-top: 0;
+}
+
+.journal-entry-page blockquote.dhpi-read-aloud > :last-child,
+.journal-entry-page blockquote.dhpi-sidebar > :last-child {
+    margin-bottom: 0;
+}
+
+.journal-entry-page blockquote.dhpi-read-aloud::before {
+    content: 'READ ALOUD';
+    display: block;
+    margin-bottom: 0.25em;
+    font-size: 0.7em;
+    font-weight: bold;
+    letter-spacing: 0.12em;
+    /* Dark accents (a book's deep red) are lightened on the dark theme so the label stays readable. */
+    color: light-dark(var(--dhpi-box-accent), color-mix(in srgb, var(--dhpi-box-accent) 45%, white));
+}

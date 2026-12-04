@@ -6,6 +6,8 @@
  * assembled into lines. Each line keeps its formatting runs so parsers can produce rich HTML.
  */
 
+import { boxOf, findTextBoxes } from './boxes.mjs';
+
 /**
  * @typedef {object} Run
  * @property {string} text
@@ -26,6 +28,8 @@
  * @property {boolean} italic    The whole line is italic
  * @property {boolean} bold      The whole line is bold
  * @property {number} block      Id of the layout region the line belongs to
+ * @property {string|null} color Dominant text colour ("#rrggbb"), if known
+ * @property {import('./boxes.mjs').TextBox|null} box  The shaded or outlined box the line is in
  */
 
 const median = values => {
@@ -54,6 +58,35 @@ const itemTop = item => item.y - item.size * 0.8;
 const itemBottom = item => item.y + item.size * 0.25;
 
 /**
+ * The median gap between consecutive items on the same row, or 0 when there are none (PDFs that place
+ * whole lines as one item). Only gaps that could be word spaces count: not the candidate gutter itself,
+ * and nothing wider than 1.5 times the body size (tab stops, sub-columns).
+ * @param {object[]} solid  Items with visible text
+ * @param {{start: number, end: number}} gutter
+ * @param {number} bodySize
+ * @returns {number}
+ */
+function typicalWordGap(solid, gutter, bodySize) {
+    const rows = [];
+    for (const item of solid.toSorted((a, b) => a.y - b.y || a.x - b.x)) {
+        const row = rows.at(-1);
+        if (row && Math.abs(item.y - row[0].y) < Math.min(item.size, row[0].size) * 0.5) row.push(item);
+        else rows.push([item]);
+    }
+    const gaps = [];
+    for (const row of rows) {
+        row.sort((a, b) => a.x - b.x);
+        for (let i = 1; i < row.length; i++) {
+            const end = row[i - 1].x + row[i - 1].w;
+            const gap = row[i].x - end;
+            const crossesGutter = end <= gutter.start + 0.5 && row[i].x >= gutter.end - 0.5;
+            if (gap > 0 && gap < bodySize * 1.5 && !crossesGutter) gaps.push(gap);
+        }
+    }
+    return gaps.length ? median(gaps) : 0;
+}
+
+/**
  * Split a region at its widest vertical gutter.
  * @returns {object[][]|null}  [left, right] or null when the region is a single column
  */
@@ -67,6 +100,10 @@ function splitColumns(items, bodySize) {
     const gaps = findGaps(solid.map(i => [i.x, i.x + i.w])).filter(g => g.size >= Math.max(3, bodySize * 0.4));
     if (!gaps.length) return null;
     const gap = gaps.reduce((a, b) => (b.size > a.size ? b : a));
+    // Justified monospaced text puts every word on a fixed grid, so ordinary word gaps line up down the
+    // page like a gutter. A real gutter is clearly wider than the space between words.
+    const wordGap = typicalWordGap(solid, gap, bodySize);
+    if (wordGap && gap.size <= wordGap * 1.5) return null;
     const cut = (gap.start + gap.end) / 2;
     const left = items.filter(i => i.x + i.w / 2 < cut);
     const right = items.filter(i => i.x + i.w / 2 >= cut);
@@ -201,10 +238,12 @@ function buildLines(items, page, block) {
         const solid = parts.filter(p => p.str.trim());
         const sizes = new Map();
         const fonts = new Map();
+        const colors = new Map();
         for (const p of solid) {
             const size = Math.round(p.size * 10) / 10;
             sizes.set(size, (sizes.get(size) ?? 0) + p.str.length);
             fonts.set(p.font, (fonts.get(p.font) ?? 0) + p.str.length);
+            colors.set(p.color ?? null, (colors.get(p.color ?? null) ?? 0) + p.str.length);
         }
         const top = key => [...key.entries()].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
         const visible = normalized.filter(r => r.text.trim());
@@ -218,6 +257,8 @@ function buildLines(items, page, block) {
             y: row.y,
             size: top(sizes),
             font: top(fonts),
+            color: top(colors),
+            box: null,
             italic: visible.every(r => r.italic),
             bold: visible.every(r => r.bold),
             // Recognised by OCR: sizes are estimates and there is no font information.
@@ -241,7 +282,10 @@ export function layoutDocument(pages) {
     let block = 0;
     const pageLines = pages.map(page => {
         const leaves = xyCut(page.items, bodySize);
-        return leaves.flatMap(leaf => buildLines(leaf, page.number, block++));
+        const lines = leaves.flatMap(leaf => buildLines(leaf, page.number, block++));
+        const boxes = findTextBoxes(page, lines, bodySize);
+        for (const line of lines) line.box = boxOf(line, boxes);
+        return lines;
     });
 
     // Text repeated on many pages (running titles, watermarks, page numbers) is noise.

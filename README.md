@@ -42,7 +42,7 @@ Every imported document gets `system.attribution` (source, printed page and arti
 | Classes & subclasses | The SRD class layout: domains, starting Evasion and Hit Points, class items, Hope feature, class features, background questions and connections, then each subclass with its spellcast trait (or "power trait") and foundation, specialization and mastery features. Subclasses are linked to their class. |
 | Ancestries & communities | Entries under an "Ancestry"/"Community" heading, with their description and "Name: text" features. |
 | Domain cards | The SRD reference format ("Level 1 Arcana Spell", "Recall Cost: 1"). Card types of other games such as The New Unknown (Skill, Tech, Psionic, Anomaly, Engram, Sigil) map onto ability or spell, and the original type is kept in the card's flags. |
-| Journal | The rest of the text, as one journal entry with a page per major heading. Text that was imported as a stat block or table is replaced with a link to the new document. Other tables (quick-stat tables, loot lists, tables of contents) are kept as tables. Adversary names are linked to the adversaries of this import, the world or compendiums: in the first column of tables, also when abbreviated ("App. Assassin" → Apprentice Assassin), and multi-word names in the text. |
+| Journal | The rest of the text, as one journal entry with a page per major heading and the smaller headings kept as heading levels. Text is read in order also when it is set in justified or monospaced type. Read-aloud text becomes a box labelled READ ALOUD: a shaded or outlined box that follows a cue such as "Read the following aloud:", or italic, coloured or indented text right after such a cue. Other shaded boxes with text in them become sidebars. The boxes use Foundry's journal style with one accent colour taken from the book (box outlines, the text in boxes, or headings), and show as plain blockquotes without the module. Text that was imported as a stat block or table is replaced with a link to the new document. Other tables (quick-stat tables, loot lists, tables of contents) are kept as tables. Adversary names are linked to the adversaries of this import, the world or compendiums: in the first column of tables, also when abbreviated ("App. Assassin" → Apprentice Assassin), and multi-word names in the text. |
 
 ### Scanned PDFs (OCR)
 
@@ -72,6 +72,7 @@ The parser doesn't depend on Foundry and runs in Node, using the pdf.js build th
 
 ```sh
 node tests/run.mjs [dir]            # regression test against the sample supplements (OCR cases need pdftoppm + tesseract)
+node --test tests/unit/             # unit tests for layout and journal rendering (no PDFs needed)
 node tests/parse.mjs file.pdf       # summary of everything recognised
 node tests/dump.mjs file.pdf [page] # laid out lines, for debugging layout issues
 # add --ocr to dump.mjs, parse.mjs or preview.mjs to OCR image-only pages with the tesseract CLI,

@@ -15,6 +15,7 @@
  * @property {string} font     Font (PostScript) name, if known
  * @property {boolean} bold
  * @property {boolean} italic
+ * @property {string|null} color  "#rrggbb" the text is painted in, if known
  */
 
 /**
@@ -23,6 +24,7 @@
  * @property {number} width
  * @property {number} height
  * @property {TextItem[]} items
+ * @property {import('./graphics.mjs').Shape[]} boxes  Filled or outlined shapes (shaded boxes, bars)
  */
 
 let pdfjsPromise = null;
@@ -30,6 +32,7 @@ let pdfjsPromise = null;
 import { MISSING_GLYPH, PRIVATE_USE, applyKnownGlyphs, resolveGlyphs } from './glyphs.mjs';
 import { joinPhrases } from './ocr.mjs';
 import { applyTransform, readPath } from './paths.mjs';
+import { colorAt, readGraphics } from './graphics.mjs';
 
 export { MISSING_GLYPH };
 
@@ -50,18 +53,14 @@ const needsDrawnPips = items => pipLabels(items).length > 0;
 /**
  * Turn small round or square shapes drawn on the row of an HP/Stress label into "○" items, so that tick
  * boxes drawn as vector graphics can be counted like printed ones.
- * @returns {Promise<TextItem[]>}
+ * @param {{fnArray: number[], argsArray: any[]}|null} ops  The page's operator list
+ * @returns {TextItem[]}
  */
-async function drawnPips(pdfjs, page, items) {
+function drawnPips(pdfjs, page, items, ops) {
     const labels = pipLabels(items);
     const { OPS, Util } = pdfjs;
     const [vx0, , , vy1] = page.view;
-    let ops;
-    try {
-        ops = await page.getOperatorList();
-    } catch {
-        return [];
-    }
+    if (!ops) return [];
     const paint = new Set([OPS.fill, OPS.eoFill, OPS.stroke, OPS.fillStroke, OPS.eoFillStroke, OPS.closeStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
     let ctm = [1, 0, 0, 1, 0, 0];
     const stack = [];
@@ -95,7 +94,7 @@ async function drawnPips(pdfjs, page, items) {
             const middle = s.top + s.h / 2;
             const onRow = Math.abs(middle - (label.y - label.size * 0.35)) < label.size * 0.6;
             if (roundish && onRow && s.x > label.x + label.w - 1 && s.x < limit) {
-                pips.push({ str: '○', x: s.x, y: label.y, w: s.w, size: label.size, font: '', bold: false, italic: false, drawn: true });
+                pips.push({ str: '○', x: s.x, y: label.y, w: s.w, size: label.size, font: '', bold: false, italic: false, color: null, drawn: true });
             }
         }
     }
@@ -190,16 +189,19 @@ export async function extractPdf(pdfjs, data, { onProgress } = {}) {
         const [x0, y0, x1, y1] = page.view;
         const content = await page.getTextContent();
 
-        // Font names are only transferred to the main thread while building an operator list, which is
-        // expensive on image heavy pages. Font ids are document wide, so only do it when a page introduces
-        // a font we have not resolved yet.
-        const unknown = content.items.some(i => i.fontName && !fontNames.has(i.fontName));
-        if (unknown) {
-            try {
-                await page.getOperatorList();
-            } catch {
-                /* formatting detection is best effort */
-            }
+        // The operator list gives text colours and shaded boxes, and building it transfers font names to the
+        // main thread. Formatting detection is best effort: without it there are no colours or boxes.
+        let ops = null;
+        let graphics = { shapes: [], origins: [] };
+        try {
+            ops = await page.getOperatorList();
+            graphics = readGraphics(pdfjs, ops, page.view);
+        } catch {
+            /* formatting detection is best effort */
+        }
+        const { shapes, origins } = graphics;
+        // Font ids are document wide: only look up fonts this page introduces.
+        if (content.items.some(i => i.fontName && !fontNames.has(i.fontName))) {
             for (const item of content.items) {
                 if (!item.fontName || fontNames.has(item.fontName)) continue;
                 let name = '';
@@ -236,8 +238,10 @@ export async function extractPdf(pdfjs, data, { onProgress } = {}) {
                 size,
                 font,
                 bold: /bold|black|heavy|semibold|demi/i.test(font),
-                italic: skewed || /italic|oblique|[-,]it$/i.test(font)
+                italic: skewed || /italic|oblique|[-,]it$/i.test(font),
+                color: null
             });
+            items.at(-1).color = colorAt(items.at(-1), origins);
         }
         fixTinySizes(items);
         const unique = removeOverprint(items);
@@ -248,13 +252,13 @@ export async function extractPdf(pdfjs, data, { onProgress } = {}) {
         if (layer.length) {
             const others = items.filter(i => !/GlyphLessFont/i.test(i.font));
             items.length = 0;
-            items.push(...others, ...joinPhrases(layer.filter(i => i.str.trim())));
+            items.push(...others, ...joinPhrases(layer.filter(i => i.str.trim())).map(i => ({ ...i, color: null })));
         }
         // HP and Stress may be printed as empty boxes drawn as shapes rather than characters.
-        if (needsDrawnPips(items)) items.push(...(await drawnPips(pdfjs, page, items)));
+        if (needsDrawnPips(items)) items.push(...drawnPips(pdfjs, page, items, ops));
         // Fonts known to keep alternate digits in the private-use area are resolved right away.
         applyKnownGlyphs([{ items }]);
-        pages.push({ number: n, width: x1 - x0, height: y1 - y0, items });
+        pages.push({ number: n, width: x1 - x0, height: y1 - y0, items, boxes: shapes });
         page.cleanup();
         onProgress?.(n, doc.numPages);
     }

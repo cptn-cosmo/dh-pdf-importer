@@ -140,10 +140,14 @@ export function renderParagraphs(entries, { secretQuestions = false } = {}) {
         // (some PDFs put every line in its own text frame).
         const blockChanged =
             prev && (line.ocr ? ocrGap(prev, line, spacing) : prev.block !== line.block && !continuesBlock(prev, line, spacing));
-        const heading = line.bold && !prev?.bold && text.length < 60;
-        if (!current || bullet || fontChanged || labelled || blockChanged || heading || (prev?.bold && !line.bold)) {
+        // A short bold line is a heading, unless it just wraps the sentence above, which ran to the end of
+        // its line ("… and the Containment" / "Pearl."); text after a heading starts a new paragraph.
+        const wraps =
+            prev && !blockChanged && prev.text.trim().length >= 25 && !/[.!?:”"]$/.test(prev.text.trim()) && prev.right >= columnRight(entries, prev) - prev.size * 4;
+        const heading = line.bold && !prev?.bold && text.length < 60 && !wraps;
+        if (!current || bullet || fontChanged || labelled || blockChanged || heading || (current.heading && !line.bold)) {
             // Numbered options ("1. …" for a d8 roll) keep their numbers as an ordered list.
-            current = { runs: [], bullet, ordered: bullet && /^\s*\d+\./.test(text), font: line.font };
+            current = { runs: [], bullet, ordered: bullet && /^\s*\d+\./.test(text), font: line.font, heading: line.bold && text.length < 60 };
             paragraphs.push(current);
         } else {
             // Join wrapped lines, keeping hyphenated words intact.
@@ -195,6 +199,15 @@ function ocrGap(prev, line, spacing) {
     return gap < 0 || gap > (spacing ? spacing * 1.45 : Math.max(prev.size, line.size) * 1.9);
 }
 
+/** The right edge of the column a line is in: the widest line starting at the same left edge. */
+function columnRight(entries, line) {
+    let right = line.right ?? 0;
+    for (const { line: other } of entries) {
+        if (other.page === line.page && Math.abs(other.x - line.x) < line.size * 2) right = Math.max(right, other.right ?? 0);
+    }
+    return right;
+}
+
 /** A font name without its subset prefix: "MBIBOZ+Barlow-Regular" -> "Barlow-Regular". */
 const baseFont = font => (font ?? '').replace(/^[A-Z]{6}\+/, '');
 
@@ -206,17 +219,21 @@ function continuesBlock(prev, line, spacing) {
     return gap > 0 && gap <= spacing * 1.25 && Math.abs(line.x - prev.x) < line.size * 2;
 }
 
-/** Typical distance between consecutive lines of a list of entries, or null. */
+/**
+ * Typical distance between consecutive lines of a paragraph, or null. The lower quartile rather than the
+ * median: in a run of one-line paragraphs most gaps are paragraph gaps, which would hide the breaks.
+ * Steps smaller than the text (two parts of one row placed a little apart) are not line steps.
+ */
 function lineSpacing(entries) {
     const gaps = [];
     for (let i = 1; i < entries.length; i++) {
         const a = entries[i - 1].line;
         const b = entries[i].line;
-        if (!!a.ocr === !!b.ocr && a.page === b.page && b.y > a.y && b.y - a.y < Math.max(a.size, b.size) * 3) gaps.push(b.y - a.y);
+        if (!!a.ocr === !!b.ocr && a.page === b.page && b.y - a.y >= Math.min(a.size, b.size) * 0.8 && b.y - a.y < Math.max(a.size, b.size) * 3) gaps.push(b.y - a.y);
     }
     if (!gaps.length) return null;
     gaps.sort((x, y) => x - y);
-    return gaps[Math.floor(gaps.length / 2)];
+    return gaps[Math.floor((gaps.length - 1) / 4)];
 }
 
 /**
