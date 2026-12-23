@@ -32,6 +32,10 @@ Character options are set up the way the system's own compendiums are: their fea
 
 Every imported document gets `system.attribution` (source, printed page and artist). After an import, the source is added to the system's attribution dialog under **Imported PDFs**.
 
+## Try it without Foundry
+
+The [test page](https://cptn-cosmo.github.io/dh-pdf-importer/) shows what the module would import from a PDF, in any browser. It uses the module's own parser and review window. The PDF is read on your computer and isn't uploaded, and nothing is saved.
+
 ## What is recognised
 
 Writing a supplement yourself? [Making PDFs that import well](docs/making-importable-pdfs.md) has layouts to copy and tips for Word, Google Docs, InDesign and others.
@@ -82,6 +86,16 @@ node tests/glyphs.mjs file.pdf       # recover glyphs without a text mapping and
 node tests/linker.mjs env.pdf [adversaries.pdf…]  # how many potential adversaries match the system compendium
 node tests/preview.mjs file.pdf out.html  # render the review screen with stubbed Foundry globals
 ```
+
+### Test page
+
+`web/` holds the [test page](https://cptn-cosmo.github.io/dh-pdf-importer/): the review window with a small stand-in for the parts of Foundry it uses (`web/foundry-shim.mjs`). To run it locally:
+
+```sh
+web/build.sh _site && python3 -m http.server -d _site
+```
+
+Pushing to `main` publishes it to GitHub Pages.
 
 ### Releasing
 

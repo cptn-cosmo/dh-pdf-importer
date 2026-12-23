@@ -5,7 +5,7 @@
  * Tables are parsed from positioned text rather than reading-order lines, because table columns
  * would otherwise be read one after another.
  */
-import { RANGE_PATTERN, cleanText, damageTypeOf, formatName, parseDamage, toRange } from './common.mjs';
+import { RANGE_PATTERN, cleanText, damageTypeOf, escapeHtml, formatName, parseDamage, toRange } from './common.mjs';
 
 const TRAITS = ['agility', 'strength', 'finesse', 'instinct', 'presence', 'knowledge', 'spellcast'];
 const FEATURE_START = /^([A-Z][\w’' -]{0,30}?)\s*(?::|\((?=[^)]*\)))/;
@@ -164,9 +164,9 @@ function featureFor(record, variant) {
 const featureHtml = text => {
     if (!text) return '';
     const match = text.match(FEATURE_START);
-    if (!match) return `<p>${text}</p>`;
-    const name = match[1].trim();
-    const rest = text.slice(match[0].length - (match[0].endsWith('(') ? 1 : 0)).replace(/^\s*:?\s*/, '');
+    if (!match) return `<p>${escapeHtml(text)}</p>`;
+    const name = escapeHtml(match[1].trim());
+    const rest = escapeHtml(text.slice(match[0].length - (match[0].endsWith('(') ? 1 : 0)).replace(/^\s*:?\s*/, ''));
     return /^\(/.test(rest) ? `<p><strong>${name}</strong> ${rest}</p>` : `<p><strong>${name}:</strong> ${rest}</p>`;
 };
 

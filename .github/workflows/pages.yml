@@ -1,0 +1,30 @@
+# Publishes the test page (web/) to GitHub Pages whenever main changes.
+# Needs Settings → Pages → Source set to "GitHub Actions".
+name: Test page
+
+on:
+  push:
+    branches: [main]
+    paths: ['web/**', 'scripts/**', 'styles/**', 'templates/**', 'lang/**', 'module.json', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: web/build.sh _site
+      - uses: actions/upload-pages-artifact@v4
+      - id: deployment
+        uses: actions/deploy-pages@v4

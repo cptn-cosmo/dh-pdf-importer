@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <!-- PDFs are untrusted: no inline scripts, and nothing can be sent anywhere. The CDN serves the OCR engine. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/npm/; worker-src 'self' blob:; connect-src 'self' data: blob: https://cdn.jsdelivr.net/npm/; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'">
+    <title>Daggerheart PDF Importer: test a PDF</title>
+    <meta name="description" content="Check how well a Daggerheart PDF imports into Foundry VTT, without Foundry. The PDF stays on your computer.">
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="styles/importer.css">
+    <link rel="stylesheet" href="web/web.css">
+    <script src="vendor/handlebars.runtime.min.js" defer></script>
+    <script src="vendor/template.js" defer></script>
+    <script src="web/app.mjs" type="module"></script>
+</head>
+<body>
+    <header class="site-header">
+        <strong>Daggerheart PDF Importer</strong> <span id="version"></span>
+        <span class="site-note">Test page: shows what the Foundry module would import. Your PDF stays on your computer and nothing is saved.</span>
+        <nav>
+            <a href="https://github.com/cptn-cosmo/dh-pdf-importer/blob/main/docs/making-importable-pdfs.md">Tips for authors</a>
+            <a href="https://github.com/cptn-cosmo/dh-pdf-importer">Module</a>
+            <a href="https://github.com/cptn-cosmo/dh-pdf-importer/issues">Report a problem</a>
+        </nav>
+    </header>
+    <main id="app" class="dh-pdf-importer"><p class="site-loading">Loading…</p></main>
+    <div id="notifications" role="status"></div>
+</body>
+</html>

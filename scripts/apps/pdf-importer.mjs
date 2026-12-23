@@ -2,6 +2,7 @@ import { extractPdf, loadFoundryPdfjs } from '../pdf/extract.mjs';
 import { ocrImageRegions, ocrPages, ocrRegions } from '../pdf/ocr.mjs';
 import { PRIVATE_USE, collectMissingGlyphs, recoverGlyphs } from '../pdf/glyphs.mjs';
 import { parseDocument } from '../parsers/index.mjs';
+import { escapeHtml } from '../parsers/common.mjs';
 import { keepVersion, nameVersions, sharedVersions } from '../parsers/versions.mjs';
 import { attributionFor } from '../builders.mjs';
 import { FOLDER_MODES, documentNameFor, domainsUsed, folderPath, importEntries, missingDomains, uploadPdf } from '../importer.mjs';
@@ -239,7 +240,7 @@ export default class PdfImporter extends HandlebarsApplicationMixin(ApplicationV
                     ? linkText(html, index, {
                           allowed,
                           link: (candidates, text) =>
-                              `<span class="dhpi-link" data-tooltip="${candidates[0].name} · ${origin(candidates[0])}"><i class="fa-solid fa-link" inert></i> ${text}</span>`
+                              `<span class="dhpi-link" data-tooltip="${escapeHtml(candidates[0].name)} · ${origin(candidates[0])}"><i class="fa-solid fa-link" inert></i> ${text}</span>`
                       })
                     : html
         };

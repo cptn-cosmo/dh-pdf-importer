@@ -11,7 +11,7 @@ You don't need special software or a special file. Word, Google Docs, LibreOffic
 3. **Use the same wording and order in every stat block.** Copy one of the layouts below.
 4. **Write features as `Name – Passive:`, `Name – Action:` or `Name – Reaction:`.**
 5. **Always print the damage type** (`phy` or `mag`).
-6. **Import your own PDF before you publish it** and look for warnings in the preview.
+6. **Try your PDF on the [test page](https://cptn-cosmo.github.io/dh-pdf-importer/) before you publish it** and look for warnings. You don't need Foundry, and the PDF stays on your computer.
 
 ## Adversaries
 
@@ -147,8 +147,8 @@ Draw letter-spaced or small-caps titles with your program's character settings, 
 ## Check it before you publish
 
 1. Open the PDF, select everything on one page and paste it into a text editor. The words should be complete and in reading order.
-2. Import it with the module and compare the number of adversaries and environments with your own count. The preview changes nothing in your world until you confirm.
-3. Look for warnings on the cards. These are the usual causes:
+2. Open it on the [test page](https://cptn-cosmo.github.io/dh-pdf-importer/) and compare the number of adversaries and environments with your own count.
+3. Click "With warnings" to see the entries that need attention. These are the usual causes:
 
 | What you see | Usual cause |
 | --- | --- |
