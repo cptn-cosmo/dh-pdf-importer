@@ -73,6 +73,9 @@ function splitColumns(items, bodySize) {
     // The number of a list item with a hanging indent ("1." beside a paragraph) is not a column.
     const leftText = left.filter(i => i.str.trim());
     if (leftText.length === 1 && /^\s*(?:\d{1,2}[.)]|[•●▪◦–-])\s*$/.test(leftText[0].str)) return null;
+    // Neither are the bullets of a list, however many there are, each beside its text.
+    const beside = bullet => right.some(i => i.str.trim() && Math.abs(i.y - bullet.y) < bullet.size * 0.5);
+    if (leftText.length && leftText.every(i => /^\s*[•●▪◦]\s*$/.test(i.str) && beside(i))) return null;
     return left.length && right.length ? [left, right] : null;
 }
 

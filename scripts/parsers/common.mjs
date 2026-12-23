@@ -201,7 +201,9 @@ const baseFont = font => (font ?? '').replace(/^[A-Z]{6}\+/, '');
 /** Does a line in another layout block continue the previous line as part of the same paragraph? */
 function continuesBlock(prev, line, spacing) {
     // Changes of typeface are handled separately (see fontChanged), so only the position matters here.
-    if (!spacing || prev.page !== line.page) return false;
+    // A sentence broken off by a page break goes on.
+    if (prev.page !== line.page) return /^\p{Ll}/u.test(line.text) && /[\p{L}\d,]$/u.test(prev.text.trim());
+    if (!spacing) return false;
     const gap = line.y - prev.y;
     return gap > 0 && gap <= spacing * 1.25 && Math.abs(line.x - prev.x) < line.size * 2;
 }

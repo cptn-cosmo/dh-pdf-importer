@@ -24,8 +24,22 @@ import { MISSING_GLYPH } from '../pdf/extract.mjs';
 
 // The type may be followed by the horde size, "(2/HP)", or a tag of the setting: "(Umbra-Touched)".
 const TIER_LINE = /^Tier\s*([1-4])\s*([A-Za-z][A-Za-z/ ]*?)\s*(?:\(\s*(\d+)\s*\/\s*HP\s*\)|\(\s*(\p{L}[\p{L}\s'’-]{0,30}?)\s*\))?\s*$/iu;
+// A bullet may precede the name, and a rating in parentheses can stand in for the dash: "Relentless (2) Passive: …"
 const FEATURE_START =
-    /^(?<name>[A-Z0-9“"'‘(][^:]{0,80}?)\s*[-–—:]\s*(?<form>Passive|Action|Reaction|Evolution)\s*(?:\((?<tag>[^)]{1,30})\)\s*)?[:.]\s*/;
+    /^(?:[•●▪◦]\s*)?(?<name>[A-Z0-9“"'‘(…][^:]{0,80}?)(?:\s*[-–—:]|(?<=\))\s)\s*(?<form>Passive|Action|Reaction|Evolution)\s*(?:\((?<tag>[^)]{1,30})\)\s*)?[:.]\s*/;
+/**
+ * Read a tier line. The difficulty may share it: "Tier 1 Horde (5/HP); Difficulty 10". Whatever word is
+ * printed before that number, nothing else can stand there.
+ * @returns {{match: RegExpMatchArray, difficulty: number|null}|null}
+ */
+function matchTierLine(text) {
+    let tier = text;
+    const shared = cleanText(text).match(/^(Tier\s*[1-4]\b[^;|]*?)\s*[;|,]\s*\D{0,30}?(\d+)$/i);
+    // The horde size may come first, "Tier 1 (10/HP) Horde", or have a doubled parenthesis.
+    if (shared) tier = shared[1].replace('((', '(').replace(/^(Tier\s*\d)\s*(\([^)]*\))\s*(\p{L}.*)$/iu, '$1 $3 $2');
+    const match = tier.match(TIER_LINE);
+    return match ? { match, difficulty: shared ? Number(shared[2]) : null } : null;
+}
 // "Impulses: …", or without the colon: "Impulses Keep the heroes scared, …"
 const IMPULSES = /^Impulses?\s*(?::\s*|(?=\p{Lu}))/iu;
 const STAT_LINE = /^(?:D?ifficulty|Diff)\b\s*:?\s*(?:\d+|Special)/i;
@@ -53,12 +67,19 @@ const ADVERSARY_STAT_LINES = [
     // Attack +2 Shock Baton Melee, 2d6+4 mag
     new RegExp(`^Attack\\s*:?\\s*[+\\-−–]\\s*\\d+\\s+.{1,40}?\\s${RANGE}\\s*,\\s*${DAMAGE}`, 'i'),
     /^(?:Experiences?|Exp)\b\s*:?\s*[^\n]*?[+\-−–]\s*\d/i,
+    // A label left empty: "Experience:"
+    /^Experiences?\s*:$/i,
     // Bite - Melee - 1d6+3 phy / Dagger: Melee - 1d8+5 phy
     new RegExp(`^[^:|]{1,40}?\\s*[-:–]\\s*${RANGE}\\s*[-–|]\\s*${DAMAGE}`, 'i'),
+    // Bite: Melee | ATK: +1 | 1d6+2 phy
+    new RegExp(`^[^:|]{1,40}?\\s*:\\s*${RANGE}\\s*\\|\\s*ATK\\s*:?\\s*[+\\-−–]\\s*\\d+\\s*\\|\\s*${DAMAGE}`, 'i'),
     // Chipped Blade Melee +2, 1d8+2 phy
     new RegExp(`^[^:|]{1,40}?\\s${RANGE}\\s*[+\\-−–]\\s*\\d+\\s*,\\s*${DAMAGE}`, 'i')
 ];
-export const isAdversaryStatLine = text => ADVERSARY_STAT_LINES.some(re => re.test(cleanText(text)));
+export const isAdversaryStatLine = text => [...ADVERSARY_STAT_LINES, UNTYPED_ATTACK].some(re => re.test(cleanText(text)));
+
+/** "Tusks: Very Close | 2d10+2", with the damage type left out or misspelled ("1d8+3 pjy"). */
+const UNTYPED_ATTACK = new RegExp(`(?:^|\\n)([^\\n:|]{1,40}?)\\s*:\\s*(${RANGE_PATTERN})\\s*\\|\\s*(\\d*d\\d+(?:\\s*[+\\-−–]\\s*\\d+)?)(?:[\\s|]+\\p{L}{1,4})?\\s*(?=\\n|$)`, 'iu');
 
 /** Replace tick boxes by their count: "HP: O O O" -> "HP: 3". */
 function countPips(text) {
@@ -90,7 +111,7 @@ export function matchFeatureStart(lines, index) {
         if (!match) return null;
         // "Omega - Reaction (Phase Change):" keeps its tag in the name.
         const name = cleanText(match.groups.name) + (match.groups.tag ? ` (${cleanText(match.groups.tag)})` : '');
-        if (name.split(' ').length > 12 || /[.!?]\s+\S/.test(name.replace(/\([^)]*\)/g, ''))) return null;
+        if (name.split(' ').length > 12 || /(?<!\bSt)[.!?]\s+\S/.test(name.replace(/\([^)]*\)/g, ''))) return null;
         return { name, form: match.groups.form.toLowerCase(), lines: count, offset: match[0].length };
     };
     const single = attempt(line.text, 1);
@@ -225,6 +246,8 @@ function findName(lines, tierIndex, floor) {
         if (!aligned || below.y - line.y > maxGap) break;
         // A larger line above the name is a title for a multi-phase adversary ("YOUNG THORN DRAGON" / "Laughing Lasher").
         const title = parts.length && line.size > parts[0].size + 1;
+        // … unless it is the heading of a whole section ("Tier 1 Adversaries").
+        if (title && /^Tier\s*\d\b/i.test(line.text)) break;
         if (parts.length && !title && Math.abs(line.size - parts[0].size) > 1) break;
         if (parts.length && !title && caps !== !/[a-z]/.test(parts[0].text)) break;
         if (title) line.isTitle = true;
@@ -237,6 +260,21 @@ function findName(lines, tierIndex, floor) {
 }
 
 /**
+ * Does a stat block go on with the first line of a new page? In a word processor's PDF, blocks flow over
+ * page breaks at any point. Prose after a block must not be taken for more of it, so this needs evidence:
+ * a line only a stat block has, a block whose stats are still to come, or the hanging indent of its features.
+ */
+function continuesOnNextPage(lines, index, body, blockLeft, bodySize) {
+    const line = lines[index];
+    if (matchFeatureStart(lines, index) || FEATURES_HEADING.test(line.text.trim()) || isAdversaryStatLine(line.text)) return true;
+    if (Math.abs(line.x - blockLeft) < 1 && !body.some(l => isAdversaryStatLine(l.text))) return true;
+    // A sentence broken off by the page break.
+    const prev = body.at(-1);
+    if (prev && Math.abs(line.x - prev.x) < 1 && /^\p{Ll}/u.test(line.text) && /[\p{L}\d,]$/u.test(prev.text.trim())) return true;
+    return line.x > blockLeft + bodySize * 0.5 && body.some(l => Math.abs(l.x - line.x) < 1);
+}
+
+/**
  * Find every stat block in a document.
  * @param {import('../pdf/layout.mjs').Line[]} lines
  * @returns {object[]}
@@ -244,11 +282,12 @@ function findName(lines, tierIndex, floor) {
 export function findStatBlocks(lines) {
     const anchors = [];
     lines.forEach((line, index) => {
-        const match = line.text.match(TIER_LINE);
-        if (!match) return;
+        const tierLine = matchTierLine(line.text);
+        if (!tierLine) return;
+        const { match, difficulty } = tierLine;
         const words = match[2].toLowerCase().split(/[\s/]+/);
         if (!words.some(w => ADVERSARY_TYPES.includes(w) || ENVIRONMENT_TYPES.includes(w))) return;
-        anchors.push({ index, match });
+        anchors.push({ index, match, difficulty });
     });
 
     const blocks = [];
@@ -293,7 +332,7 @@ export function findStatBlocks(lines) {
                 }
                 break;
             }
-            if (line.page !== prev.page && !matchFeatureStart(lines, i)) break;
+            if (line.page !== prev.page && !continuesOnNextPage(lines, i, body, blockLeft, bodySize)) break;
             body.push(line);
         }
         // The horde size can be part of the name heading: "SCRAWNY GNOLLS (1/HP)" / "Tier 2 Horde".
@@ -309,6 +348,7 @@ export function findStatBlocks(lines) {
             page: lines[anchor.index].page,
             tier: Number(anchor.match[1]),
             typeText: anchor.match[2],
+            difficulty: anchor.difficulty,
             hordeHP,
             body,
             sourceLines: [...nameLines, lines[anchor.index], ...body]
@@ -359,7 +399,15 @@ function splitIntroLines(intro, labelRe) {
 
 const linesToHtml = lines => renderParagraphs(lines.map(line => ({ runs: line.runs, line })));
 
-function parseAttack(text) {
+/** The attack modifier printed on its own line ("ATK: +1", "Attack Modifier: +1"), or null. */
+function attackModifier(text) {
+    const match = text.match(/(?:^|\n)(?:ATK|Attack Modifier)\s*:?\s*([+\-−–]?\s*\d+)/i);
+    return match ? parseSigned(match[1]) : null;
+}
+
+function parseAttack(statText) {
+    // Bite: Melee | ATK: +1 | 1d6+2 phy -> ATK: +1 | Bite: Melee | 1d6+2 phy
+    const text = statText.replace(/^([^|\n]+?)\s*\|\s*(ATK\s*:?\s*[+\-−–]\s*\d+)\s*\|/gim, '$2 | $1 |');
     const range = `(${RANGE_PATTERN})`;
     // ATK: +3 | Claws: Very Close | 1d12+2 phy
     let match = text.match(
@@ -386,9 +434,10 @@ function parseAttack(text) {
         new RegExp(`(?:^|\\n)([^\\n:|]+?)\\s*[-:–]\\s*${range}\\s*[-–|]\\s*([\\dd+\\-−\\s]+?)\\s*\\(?(phy\\w*|mag\\w*|kin\\w*|ene\\w*|stress)`, 'i')
     );
     if (match) {
-        const bonus = text.match(/(?:^|\n)(?:ATK|Attack Modifier)\s*:?\s*([+\-−–]?\s*\d+)/i);
-        return { bonus: bonus ? parseSigned(bonus[1]) : 0, name: cleanText(match[1]), range: toRange(match[2]), damage: parseDamage(match[3]), damageType: damageTypeOf(match[4]) };
+        return { bonus: attackModifier(text) ?? 0, name: cleanText(match[1]), range: toRange(match[2]), damage: parseDamage(match[3]), damageType: damageTypeOf(match[4]) };
     }
+    match = text.match(UNTYPED_ATTACK);
+    if (match) return { bonus: attackModifier(text) ?? 0, name: cleanText(match[1]), range: toRange(match[2]), damage: parseDamage(match[3]), damageType: 'physical', untyped: true };
     return null;
 }
 
@@ -396,15 +445,15 @@ function parseExperiences(text) {
     const match = text.match(/(?:^|\n)(?:Experiences?|Exp)\b\s*:?\s*([^\n]+)/i);
     if (!match) return [];
     return splitTopLevel(match[1])
-        .map(part => part.match(/^(.+?)\s*([+\-−–]\s*\d+)$/))
-        .filter(Boolean)
+        // The comma between two experiences may be missing: "Keen Senses +3 Stealth +3"
+        .flatMap(part => [...part.matchAll(/(.+?)\s*([+\-−–]\s*\d+)(?:[\s.]+|$)/g)])
         .map(m => ({ name: cleanText(m[1]), value: parseSigned(m[2]) }));
 }
 
 function thresholds(text) {
     const value = v => (v && /\d/.test(v) ? Number(v) : null);
     // Minions have none: "Thresholds -/-"
-    const match = text.match(/\b(?:Thresholds?|Th)\b\s*:?\s*(\d+|None|[-–—])(?:\s*\/\s*(\d+|None|[-–—]))?/i);
+    const match = text.match(/\b(?:Thresholds?|Th)\b\s*:?\s*(\d+|None|[-–—])(?:\s*\/+\s*(\d+|None|[-–—]))?/i);
     if (match) return { major: value(match[1]), severe: value(match[2]) };
     // Major 4 | Severe 8
     const major = text.match(/\bMajor\b\s*:?\s*(\d+|None)/i);
@@ -439,9 +488,11 @@ function joinWrappedDamageType(lines) {
 export function parseAdversary(block) {
     const lines = joinWrappedDamageType(block.body);
     const isStat = line => isAdversaryStatLine(line.text);
-    if (!lines.some(l => STAT_LINE.test(l.text))) return null;
+    if (block.difficulty == null && !lines.some(l => STAT_LINE.test(l.text))) return null;
     const firstStat = lines.findIndex(isStat);
-    const { description, label: motives } = splitIntro(lines.slice(0, firstStat), /^Motives?\s*(?:&|and)\s*Tactics?\s*:?\s*/i);
+    if (firstStat < 0) return null;
+    const MOTIVES = /^Motives?\s*(?:&|and)\s*Tactics?\s*:?\s*/i;
+    let { description, label: motives } = splitIntro(lines.slice(0, firstStat), MOTIVES);
 
     const statText = countPips(
         lines
@@ -451,6 +502,13 @@ export function parseAdversary(block) {
     );
     // Everything else after the stats is notes ("Note: ...") followed by the features.
     const rest = lines.slice(firstStat).filter(l => !isStat(l) && !isTrackerLine(l.text));
+    // The motives may be printed below the first stat.
+    const lateMotives = rest.findIndex(l => MOTIVES.test(l.text));
+    if (lateMotives >= 0) {
+        // Without the label above the stats, the last line of the description was taken for them.
+        description = lines.slice(0, firstStat);
+        motives = cleanText(rest.splice(lateMotives, 1)[0].text).replace(MOTIVES, '');
+    }
 
     const hp = statText.match(/\bHP\b\s*:?\s*(\d+)/i);
     const stress = statText.match(/\bStress\b\s*:?\s*(\d+)/i);
@@ -467,6 +525,11 @@ export function parseAdversary(block) {
     if (!stress) warnings.push('Stress not found');
     const attack = parseAttack(statText);
     if (!attack) warnings.push('Standard attack not found');
+    if (attack?.untyped) {
+        delete attack.untyped;
+        warnings.push('Damage type of the standard attack not found, using physical');
+        if (attackModifier(statText) == null) warnings.push('Attack modifier not found, using +0');
+    }
     warnings.push(...missingGlyphWarnings(features, statText));
 
     return {
@@ -477,7 +540,7 @@ export function parseAdversary(block) {
         type,
         description: linesToHtml(description).html,
         motives,
-        difficulty: difficulty ? Number(difficulty[1]) : null,
+        difficulty: difficulty ? Number(difficulty[1]) : block.difficulty,
         thresholds: thresholds(statText),
         hp: hp ? Number(hp[1]) : null,
         stress: stress ? Number(stress[1]) : null,
@@ -525,7 +588,7 @@ export function parseEnvironment(block) {
         typeText: block.typeText,
         description: linesToHtml(description).html,
         impulses,
-        difficulty: difficulty && /\d/.test(difficulty[1]) ? Number(difficulty[1]) : null,
+        difficulty: difficulty && /\d/.test(difficulty[1]) ? Number(difficulty[1]) : block.difficulty,
         potentialAdversaries: parsePotentialAdversaries(adversaryText),
         features,
         warnings: [...(features.length ? [] : ['No features found']), ...missingGlyphWarnings(features, statText)]

@@ -62,6 +62,10 @@ const EXPECTED = {
     // grouped under PASSIVES / ACTIONS / REACTIONS, ancestry cards in two columns under a centred title, and
     // heading fonts that map their space glyph to "$" or "2"
     '@SRC/Archibalds_Almanac_of_Adversaries_v1.1-2.pdf::images': { images: true, adversary: 286, environment: 23, ancestry: 6, journal: 1, attacks: 286, withFeatures: 286, withHp: 286, withStress: 286, hordeDamage: 16 },
+    // Exported from Word: the difficulty on the tier line ("Tier 1 Horde (5/HP); Difficulty 10"), HP with
+    // number and boxes ("HP: 7 – OOOOO – OO"), blocks that flow over page breaks at any line, bulleted
+    // features, and typos: some 50 attacks without a damage type, two without a readable attack
+    '@SRC/Daggerheart_ Assortment of Adversaries.pdf': { adversary: 275, journal: 1, attacks: 273, withHp: 275, withStress: 275, withFeatures: 275, withThresholds: 258, hordeDamage: 20 },
     '@SRC/COTBR_Book_Pages.pdf': { weapon: 48, secondary: 20, armor: 8, adversary: 11, environment: 10, journal: 1, attacks: 11, withHp: 11, withStress: 11, withFeatures: 11, hordeDamage: 1 }
 };
 
