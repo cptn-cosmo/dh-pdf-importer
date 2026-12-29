@@ -37,7 +37,9 @@ function matchTierLine(text) {
     const shared = cleanText(text).match(/^(Tier\s*[1-4]\b[^;|]*?)\s*[;|,]\s*\D{0,30}?(\d+)$/i);
     // The horde size may come first, "Tier 1 (10/HP) Horde", or have a doubled parenthesis.
     if (shared) tier = shared[1].replace('((', '(').replace(/^(Tier\s*\d)\s*(\([^)]*\))\s*(\p{L}.*)$/iu, '$1 $3 $2');
-    const match = tier.match(TIER_LINE);
+    // Ships: "A ship doesn't grow stronger as the PCs do", so vessels are printed without a tier. Their
+    // stats are meant for Tier 1 crews.
+    const match = (tier.trim() === 'VESSEL' ? 'Tier 1 Vessel' : tier).match(TIER_LINE);
     return match ? { match, difficulty: shared ? Number(shared[2]) : null } : null;
 }
 // "Impulses: …", or without the colon: "Impulses Keep the heroes scared, …"
@@ -79,7 +81,7 @@ const ADVERSARY_STAT_LINES = [
 export const isAdversaryStatLine = text => [...ADVERSARY_STAT_LINES, UNTYPED_ATTACK].some(re => re.test(cleanText(text)));
 
 /** "Tusks: Very Close | 2d10+2", with the damage type left out or misspelled ("1d8+3 pjy"). */
-const UNTYPED_ATTACK = new RegExp(`(?:^|\\n)([^\\n:|]{1,40}?)\\s*:\\s*(${RANGE_PATTERN})\\s*\\|\\s*(\\d*d\\d+(?:\\s*[+\\-−–]\\s*\\d+)?)(?:[\\s|]+\\p{L}{1,4})?\\s*(?=\\n|$)`, 'iu');
+const UNTYPED_ATTACK = new RegExp(`(?:^|\\n|\\|\\s*)([^\\n:|]{1,40}?)\\s*:\\s*(${RANGE_PATTERN})\\s*\\|\\s*(\\d*d\\d+(?:\\s*[+\\-−–]\\s*\\d+)?)(?:[\\s|]+\\p{L}{1,4})?\\s*(?=\\n|$)`, 'iu');
 
 /** Replace tick boxes by their count: "HP: O O O" -> "HP: 3". */
 function countPips(text) {
@@ -248,6 +250,8 @@ function findName(lines, tierIndex, floor) {
         const title = parts.length && line.size > parts[0].size + 1;
         // … unless it is the heading of a whole section ("Tier 1 Adversaries").
         if (title && /^Tier\s*\d\b/i.test(line.text)) break;
+        // … or stands above a card, whose name is printed inside it.
+        if (title && tier.card) break;
         if (parts.length && !title && Math.abs(line.size - parts[0].size) > 1) break;
         if (parts.length && !title && caps !== !/[a-z]/.test(parts[0].text)) break;
         if (title) line.isTitle = true;
@@ -286,7 +290,7 @@ export function findStatBlocks(lines) {
         if (!tierLine) return;
         const { match, difficulty } = tierLine;
         const words = match[2].toLowerCase().split(/[\s/]+/);
-        if (!words.some(w => ADVERSARY_TYPES.includes(w) || ENVIRONMENT_TYPES.includes(w))) return;
+        if (!words.some(w => ADVERSARY_TYPES.includes(w) || ENVIRONMENT_TYPES.includes(w) || w === 'vessel')) return;
         anchors.push({ index, match, difficulty });
     });
 
@@ -521,10 +525,12 @@ export function parseAdversary(block) {
     const hordeDamage = horde?.name.match(/\(([^)]+)\)/)?.[1] ?? horde?.text.match(/deals?\s+(\d+d\d+(?:\s*[+-]\s*\d+)?)/i)?.[1];
 
     const warnings = [];
+    if (words.includes('vessel')) warnings.push('Vessels have no tier or type of their own, using Tier 1 Standard');
     if (!hp) warnings.push('HP not found');
     if (!stress) warnings.push('Stress not found');
     const attack = parseAttack(statText);
-    if (!attack) warnings.push('Standard attack not found');
+    // "ATK: +0 | None: — | —": a ship without guns
+    if (!attack && !/^ATK\s*:[^\n]*\bNone\b/im.test(statText)) warnings.push('Standard attack not found');
     if (attack?.untyped) {
         delete attack.untyped;
         warnings.push('Damage type of the standard attack not found, using physical');

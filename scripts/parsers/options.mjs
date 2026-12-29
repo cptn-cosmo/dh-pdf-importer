@@ -36,6 +36,13 @@ function isHeading(line, bodySize, factor = 1.25) {
     return line.size >= bodySize * factor && text.length > 1 && text.length < 60 && !/[.,;]$/.test(text);
 }
 
+/** The size most of the text in some lines is set in. */
+function proseSize(lines) {
+    const sizes = new Map();
+    for (const line of lines) sizes.set(line.size, (sizes.get(line.size) ?? 0) + line.text.length);
+    return [...sizes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
+}
+
 /** A sub-heading inside a section: slightly larger than the body and in capitals, like "TRIBUTE". */
 function isSubHeading(line, bodySize) {
     const text = headingText(line);
@@ -98,7 +105,7 @@ function questions(lines) {
         const bullet = /^[•·▪-]\s+/.test(text);
         const last = groups.at(-1);
         if (last && last.block === line.block && !bullet) {
-            last.text = last.soft ? last.text.replace(/-$/, '') + text : /\p{L}-$/u.test(last.text) ? last.text + text : `${last.text} ${text}`;
+            last.text = last.soft ? last.text.replace(/[-\u2010]$/, '') + text : /\p{L}-$/u.test(last.text) ? last.text + text : `${last.text} ${text}`;
         } else groups.push({ block: line.block, text: text.replace(/^[•·▪-]\s+/, '') });
         groups.at(-1).soft = line.softHyphen;
     }
@@ -251,6 +258,52 @@ function parseSubclasses(parts, parent, bodySize) {
     return real;
 }
 
+/**
+ * Subclasses printed on their own, for classes of the core rules: the name, then "Druid subclass", a
+ * description, "Spellcast Trait: Instinct" and the features under sub-headings.
+ */
+function parseStandaloneSubclasses(lines, bodySize) {
+    const results = [];
+    lines.forEach((line, index) => {
+        const className = cleanText(lines[index + 1]?.text ?? '').match(/^(\p{Lu}\p{L}+) subclass$/iu)?.[1];
+        if (!className || !isHeading(line, bodySize, 1.5)) return;
+        const body = [];
+        for (const l of lines.slice(index + 2)) {
+            if (l.size >= line.size * 0.7) break;
+            body.push(l);
+        }
+        const entry = {
+            kind: 'subclass',
+            name: formatName(headingText(line)),
+            page: line.page,
+            className: formatName(className),
+            description: '',
+            spellcastingTrait: null,
+            traitText: '',
+            features: { foundation: [], specialization: [], mastery: [] },
+            warnings: []
+        };
+        const groups = { intro: [], foundation: [], specialization: [], mastery: [] };
+        let group = 'intro';
+        for (const l of body) {
+            const heading = normalized(l).match(/^(FOUNDATION|SPECIALIZATION|MASTERY) FEATURES?$/);
+            const trait = group === 'intro' && cleanText(l.text).match(/^Spellcast(?:ing)? Trait\s*:\s*(.+)$/i);
+            if (heading) group = heading[1].toLowerCase();
+            else if (trait) {
+                entry.traitText = trait[1];
+                entry.spellcastingTrait = TRAITS.find(t => trait[1].toLowerCase().startsWith(t)) ?? null;
+            } else groups[group].push(l);
+        }
+        entry.description = toHtml(groups.intro).html;
+        for (const level of Object.keys(entry.features)) entry.features[level] = collectFeatures(groups[level], bodySize);
+        if (!Object.values(entry.features).some(list => list.length)) return;
+        if (!entry.features.foundation.length) entry.warnings.push('Foundation feature not found');
+        Object.defineProperty(entry, 'sourceLines', { value: [line, lines[index + 1], ...body], enumerable: false });
+        results.push(entry);
+    });
+    return results;
+}
+
 /* -------------------------------------------- */
 /*  Ancestries and communities                  */
 /* -------------------------------------------- */
@@ -259,13 +312,15 @@ function parseSubclasses(parts, parent, bodySize) {
  * Entries under a section heading such as "Ancestry" or "Communities": each entry is a heading followed
  * by its description and "Name: text" features.
  */
-function parseEntrySections(lines, bodySize, sectionRe, kind) {
+function parseEntrySections(lines, documentSize, sectionRe, kind) {
     const results = [];
     lines.forEach((line, index) => {
-        if (!sectionRe.test(headingText(line)) || !isHeading(line, bodySize, 1.6)) return;
+        if (!sectionRe.test(headingText(line)) || !isHeading(line, documentSize, 1.6)) return;
+        // Prose may be set larger than the stat blocks that make up most of the document.
+        const bodySize = Math.max(documentSize, proseSize(lines.slice(index + 1, index + 80)));
         const sectionSize = line.size;
         // Entry headings are smaller than the section heading but clearly larger than body text.
-        const entryHeading = l => isHeading(l, bodySize, 1.2) && l.size < sectionSize * 0.85 && !/^(?:community|ancestry) features?$/i.test(headingText(l));
+        const entryHeading = l => isHeading(l, bodySize, 1.2) && l.size < sectionSize * 0.85 && !/^[“"‘]|[”"]$/.test(l.text.trim()) && !/^(?:community|ancestry) features?$/i.test(headingText(l));
         // A title centred over two columns of cards is read after the left column: lines of the same page
         // printed below the title belong to the section too.
         const before = [];
@@ -294,6 +349,9 @@ function buildEntry(kind, heading, body, bodySize) {
     const firstFeature = lines.findIndex(l => namedStart(l) || /FEATURES?$/.test(normalized(l)));
     const intro = firstFeature >= 0 ? lines.slice(0, firstFeature) : lines;
     const featureLines = (firstFeature >= 0 ? lines.slice(firstFeature) : []).filter(l => !/FEATURES?$/.test(normalized(l)));
+    // Questions for the player listed below the features, as bullets in italics, belong to the entry.
+    const asked = featureLines.findIndex(l => l.italic && /^•/.test(l.text.trim()));
+    if (asked > 0 && featureLines.slice(asked).every(l => l.italic)) intro.push(...featureLines.splice(asked));
     const entry = {
         kind,
         // Cards print the kind as a tag beside the name: "ILLUMI ANCESTRY".
@@ -362,6 +420,7 @@ function parseDomainCards(lines, bodySize) {
 export function parseOptions(lines, bodySize) {
     return [
         ...parseClasses(lines, bodySize),
+        ...parseStandaloneSubclasses(lines, bodySize),
         ...parseEntrySections(lines, bodySize, /^ancestr(?:y|ies)$/i, 'ancestry'),
         ...parseEntrySections(lines, bodySize, /^communit(?:y|ies)$/i, 'community'),
         ...parseDomainCards(lines, bodySize)

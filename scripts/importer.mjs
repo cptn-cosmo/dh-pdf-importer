@@ -10,6 +10,8 @@ const DOCUMENT_FOR_KIND = {
     environment: 'Actor',
     weapon: 'Item',
     armor: 'Item',
+    loot: 'Item',
+    consumable: 'Item',
     ancestry: 'Item',
     community: 'Item',
     class: 'Item',
@@ -22,7 +24,7 @@ const DOCUMENT_FOR_KIND = {
  * Import order: adversaries first so environments can link them, classes before their subclasses, and
  * the journal last so it can link everything.
  */
-const ORDER = ['adversary', 'weapon', 'armor', 'ancestry', 'community', 'class', 'subclass', 'domainCard', 'environment', 'journal'];
+const ORDER = ['adversary', 'weapon', 'armor', 'loot', 'consumable', 'ancestry', 'community', 'class', 'subclass', 'domainCard', 'environment', 'journal'];
 
 export const documentNameFor = kind => DOCUMENT_FOR_KIND[kind];
 

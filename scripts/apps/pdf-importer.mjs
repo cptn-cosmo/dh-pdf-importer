@@ -11,7 +11,7 @@ import { MODULE_ID, allAttributionSources, getImportOptions, setImportOptions } 
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 
-const KINDS = ['adversary', 'environment', 'weapon', 'armor', 'class', 'subclass', 'ancestry', 'community', 'domainCard', 'journal'];
+const KINDS = ['adversary', 'environment', 'weapon', 'armor', 'loot', 'consumable', 'class', 'subclass', 'ancestry', 'community', 'domainCard', 'journal'];
 
 /** How the journal is imported: extracted text pages, the PDF itself, or both. */
 const JOURNAL_MODES = ['text', 'pdf', 'both'];
@@ -270,6 +270,8 @@ export default class PdfImporter extends HandlebarsApplicationMixin(ApplicationV
             environment: 'fa-solid fa-mountain-sun',
             weapon: 'fa-solid fa-khanda',
             armor: 'fa-solid fa-shield-halved',
+            loot: 'fa-solid fa-gem',
+            consumable: 'fa-solid fa-flask',
             class: 'fa-solid fa-crown',
             subclass: 'fa-solid fa-code-branch',
             ancestry: 'fa-solid fa-dna',
@@ -422,6 +424,14 @@ export default class PdfImporter extends HandlebarsApplicationMixin(ApplicationV
                         { label: game.i18n.localize('DHPI.Thresholds'), value: `${entry.thresholds.major} / ${entry.thresholds.severe}` },
                         { label: game.i18n.localize('DHPI.ArmorScore'), value: entry.score }
                     ],
+                    description: entry.description
+                };
+            case 'loot':
+            case 'consumable':
+                return {
+                    ...base,
+                    subtitle: game.i18n.localize(`TYPES.Item.${entry.kind}`),
+                    stats: entry.roll ? [{ label: game.i18n.localize('DHPI.Roll'), value: entry.roll }] : [],
                     description: entry.description
                 };
             case 'class':

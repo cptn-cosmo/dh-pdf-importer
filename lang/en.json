@@ -2,7 +2,7 @@
     "DHPI": {
         "Title": "PDF Importer",
         "Open": "Import PDF",
-        "MenuHint": "Import adversaries, environments, weapons, armor and journal text from a Daggerheart PDF.",
+        "MenuHint": "Import adversaries, environments, weapons, armor, loot, consumables and journal text from a Daggerheart PDF.",
         "DefaultFolder": "Imported PDF",
         "AttributionGroup": "Imported PDFs",
         "Select": {
@@ -10,7 +10,7 @@
             "hint": "Drop a PDF here, choose one from your computer, or pick one from the Foundry data folder.",
             "local": "Choose PDF…",
             "server": "Browse Foundry files…",
-            "supported": "Recognises adversary and environment stat blocks, weapon and armor tables, and the running text (as a journal). The PDF itself can also be added to the journal. Scanned or image-only PDFs contain no text, so only the PDF itself can be imported."
+            "supported": "Recognises adversary and environment stat blocks, weapon, armor, loot and consumable tables, and the running text (as a journal). The PDF itself can also be added to the journal. Scanned or image-only PDFs contain no text, so only the PDF itself can be imported."
         },
         "Progress": {
             "reading": "Opening PDF…",
@@ -58,6 +58,12 @@
             "armor": {
                 "plural": "Armor"
             },
+            "loot": {
+                "plural": "Loot"
+            },
+            "consumable": {
+                "plural": "Consumables"
+            },
             "journal": {
                 "plural": "Journal"
             },
@@ -103,6 +109,7 @@
         "Damage": "Damage",
         "Burden": "Burden",
         "ArmorScore": "Armor Score",
+        "Roll": "Roll",
         "PrimaryWeapon": "Primary Weapon",
         "SecondaryWeapon": "Secondary Weapon",
         "JournalPages": "Journal with {count} pages",

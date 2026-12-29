@@ -4,6 +4,8 @@ This guide is for authors of Daggerheart supplements. It explains how to write a
 
 You don't need special software or a special file. Word, Google Docs, LibreOffice, Affinity Publisher and InDesign all work. A plain document with consistent wording imports better than a beautiful one whose stat blocks are pictures.
 
+> **[Test your PDF here](https://cptn-cosmo.github.io/dh-pdf-importer/)**: see what would be imported, right in your browser. You don't need Foundry, and your PDF isn't uploaded.
+
 ## The short version
 
 1. **Keep text as text.** No stat blocks as images, and no fonts converted to outlines.
@@ -94,6 +96,16 @@ Use a real table, with these column headings:
 - Keep all the weapon headings on one line, and left-align the headings with their columns.
 - Put a heading above each table that says what it holds, such as "Tier 2 Primary Weapons" or "Secondary Weapons". The tier and primary/secondary are read from it.
 - Leave the cell empty if there is no feature. A dash would be imported as the feature's text.
+- Repeat the heading row when a table continues on another page.
+
+## Loot and consumables
+
+| Roll | Loot | Description |
+| --- | --- | --- |
+| 01 | Spyglass | You can make out the flag and crew of a distant ship. |
+
+- Put a heading above each table: "Items" or "Loot" for things to keep, "Consumables" for things used up. It decides which kind of item is created.
+- The Roll column is optional, and "Name" works as a heading instead of "Loot".
 - Repeat the heading row when a table continues on another page.
 
 ## Classes, ancestries, communities and domain cards

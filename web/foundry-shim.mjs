@@ -10,7 +10,7 @@ const OVERRIDES = {
     'DHPI.Select.title': 'Test how a PDF imports',
     'DHPI.Select.hint': 'Drop a Daggerheart PDF here, or choose one from your computer.',
     'DHPI.Select.supported':
-        'Recognises adversaries, environments, weapons, armor, classes, ancestries, communities, domain cards and the running text (as a journal). The PDF is read by your browser and is not uploaded.',
+        'Recognises adversaries, environments, weapons, armor, loot, consumables, classes, ancestries, communities, domain cards and the running text (as a journal). The PDF is read by your browser and is not uploaded.',
     'DHPI.Links.unmatched': 'Not in this PDF. In Foundry, your world and compendiums are searched too',
     'DHPI.Links.summary': '{matched} of {total} found in this PDF',
     'DHPI.Options.newDomainsHint': "These domains aren't part of the Daggerheart system: {domains}. The module adds them as homebrew domains on import.",

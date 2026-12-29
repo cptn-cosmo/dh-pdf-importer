@@ -1,4 +1,5 @@
-// Regression test over sample PDFs.  node tests/run.mjs [directory]
+// Regression test over sample PDFs.  node tests/run.mjs [directory] [--only=text]
+// --only runs the files whose name contains the text, so slow files can run side by side.
 // Expected entry counts per file; files that are missing are skipped.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,7 +15,9 @@ import { fileURLToPath } from 'node:url';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-const root = process.argv[2] ?? path.join(os.homedir(), 'Documents/Daggerheart/Supplements');
+const args = process.argv.slice(2);
+const only = args.find(a => a.startsWith('--only='))?.slice(7) ?? '';
+const root = args.find(a => !a.startsWith('--')) ?? path.join(os.homedir(), 'Documents/Daggerheart/Supplements');
 const EXPECTED = {
     'adventures/Death_at_Helfast_Spire_v1_0.pdf': { adversary: 9, journal: 1, attacks: 8 },
     'adversaries/Underwood - Menagerie of Mayhem #1.pdf': { adversary: 34, journal: 1, attacks: 34 },
@@ -66,7 +69,12 @@ const EXPECTED = {
     // number and boxes ("HP: 7 – OOOOO – OO"), blocks that flow over page breaks at any line, bulleted
     // features, and typos: some 50 attacks without a damage type, two without a readable attack
     '@SRC/Daggerheart_ Assortment of Adversaries.pdf': { adversary: 275, journal: 1, attacks: 273, withHp: 275, withStress: 275, withFeatures: 275, withThresholds: 258, hordeDamage: 20 },
-    '@SRC/COTBR_Book_Pages.pdf': { weapon: 48, secondary: 20, armor: 8, adversary: 11, environment: 10, journal: 1, attacks: 11, withHp: 11, withStress: 11, withFeatures: 11, hordeDamage: 1 }
+    // Stat blocks as cards: letter-spaced headings, a tier badge beside the name, labels above their values and
+    // attack lines with drawn separators; slivers of the facing page at the edges; tiers of equipment tables
+    // that go on over several pages; subclasses for the core classes. 21 of the adversaries are vessels,
+    // two of them without guns
+    '@SRC/Pirateheart__v_01.pdf': { adversary: 308, environment: 66, weapon: 105, secondary: 26, armor: 37, loot: 36, consumable: 36, subclass: 10, ancestry: 6, community: 8, journal: 1, attacks: 306, withHp: 308, withStress: 308, withFeatures: 308, withThresholds: 274, hordeDamage: 34 },
+    '@SRC/COTBR_Book_Pages.pdf': { weapon: 48, secondary: 20, armor: 8, loot: 4, consumable: 4, adversary: 11, environment: 10, journal: 1, attacks: 11, withHp: 11, withStress: 11, withFeatures: 11, hordeDamage: 1 }
 };
 
 const hasTesseract = (() => {
@@ -81,6 +89,7 @@ const hasTesseract = (() => {
 const pdfjs = await loadNodePdfjs();
 let failures = 0;
 for (const [file, { ocr, recover, images, ...expected }] of Object.entries(EXPECTED)) {
+    if (!file.includes(only)) continue;
     const name = file.replace(/::.*$/, '');
     const full = name.startsWith('@') ? path.join(repo, name.slice(1)) : path.join(root, name);
     const needsOcr = ocr || recover || images;

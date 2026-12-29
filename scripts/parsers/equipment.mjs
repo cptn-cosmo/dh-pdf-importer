@@ -1,6 +1,6 @@
 /**
- * Detects weapon and armor tables ("Name | Trait | Range | Damage | Burden | Feature",
- * "Name | Base Thresholds | Armor Score | Feature") and turns their rows into items.
+ * Detects weapon, armor, loot and consumable tables ("Name | Trait | Range | Damage | Burden | Feature",
+ * "Name | Base Thresholds | Armor Score | Feature", "Roll | Loot | Description") and turns their rows into items.
  *
  * Tables are parsed from positioned text rather than reading-order lines, because table columns
  * would otherwise be read one after another.
@@ -96,6 +96,15 @@ function tableTitle(rows, headerIndex, floor) {
     return (candidates.find(c => c.heading) ?? candidates[0])?.text ?? '';
 }
 
+/** The tier of a heading such as "TIER 2 (LEVELS 2-4)" above a table, or null. */
+function tierHeading(rows, headerIndex, floor) {
+    for (let i = headerIndex - 1; i > floor && rows[headerIndex].y - rows[i].y < 150; i--) {
+        const match = cleanText(rows[i].items.map(it => it.str).join(' ')).match(/^Tier\s*([1-4])\s*(?:\(Levels?[^)]*\))?$/i);
+        if (match) return Number(match[1]);
+    }
+    return null;
+}
+
 /**
  * Parse one table into records with tier variants and features.
  */
@@ -105,6 +114,7 @@ function parseTable(rows, start, header, pageNumber) {
     const records = [];
     let record = null;
     let lastFeatureOwner = null;
+    let rowSize = null;
     let end = start;
 
     let prev = rows[start - 1];
@@ -125,6 +135,12 @@ function parseTable(rows, start, header, pageNumber) {
         end = i;
         const cells = toCells(row, columns);
         const valueCell = header.kind === 'weapon' ? cells.damage : cells.thresholds;
+        // The heading of the next table ("TIER 2 (LEVELS 2-4)") below the last row
+        const only = Object.entries(cells).filter(([, text]) => text).map(([key]) => key);
+        if (rowSize && only.length === 1 && only[0] === 'name' && row.size > rowSize * 1.15) {
+            end = i - 1;
+            break;
+        }
         const isVariant = header.kind === 'weapon' ? /d\d+/.test(valueCell) : /\d+\s*\/\s*\d+/.test(valueCell);
 
         const tier = isVariant ? Number(valueCell.match(/Tier\s*(\d)/i)?.[1] ?? 0) || null : null;
@@ -135,11 +151,12 @@ function parseTable(rows, start, header, pageNumber) {
             record = { name: cells.name, variants: [], features: [], page: pageNumber };
             records.push(record);
         } else if (cells.name && record) {
-            record.name = `${record.name} ${cells.name}`;
+            record.name = cleanText(`${record.name} ${cells.name}`);
         }
         if (!record) continue;
 
         if (isVariant) {
+            rowSize ??= row.size;
             record.variants.push({ tier, row: i, cells });
         }
         if (cells.feature) {
@@ -148,7 +165,7 @@ function parseTable(rows, start, header, pageNumber) {
             if (startsFeature || lastFeatureOwner?.record !== record) {
                 lastFeatureOwner = { record, feature: { text: cells.feature, row: owner } };
                 record.features.push(lastFeatureOwner.feature);
-            } else lastFeatureOwner.feature.text = `${lastFeatureOwner.feature.text} ${cells.feature}`;
+            } else lastFeatureOwner.feature.text = cleanText(`${lastFeatureOwner.feature.text} ${cells.feature}`);
         }
     }
     return { records, end };
@@ -170,9 +187,8 @@ const featureHtml = text => {
     return /^\(/.test(rest) ? `<p><strong>${name}</strong> ${rest}</p>` : `<p><strong>${name}:</strong> ${rest}</p>`;
 };
 
-function buildWeapons(table, title) {
+function buildWeapons(table, title, titleTier) {
     const secondary = /secondary/i.test(title);
-    const titleTier = Number(title.match(/Tier\s*(\d)/i)?.[1] ?? 0) || null;
     const items = [];
     for (const record of table.records) {
         for (const variant of record.variants) {
@@ -207,8 +223,7 @@ function buildWeapons(table, title) {
     return items;
 }
 
-function buildArmor(table, title) {
-    const titleTier = Number(title.match(/Tier\s*(\d)/i)?.[1] ?? 0) || null;
+function buildArmor(table, titleTier) {
     const items = [];
     for (const record of table.records) {
         for (const variant of record.variants) {
@@ -233,24 +248,132 @@ function buildArmor(table, title) {
     return items;
 }
 
+const LOOT_NAMES = ['loot', 'item', 'items', 'consumable', 'consumables', 'name'];
+
 /**
- * Find weapon and armor tables on every page.
+ * Identify the header row of a loot table: a name and a description, and maybe the number to roll.
+ * @returns {{columns: {key: string, x: number}[], generic: boolean, consumable: boolean}|null}
+ */
+function matchLootHeader(row) {
+    const words = toWords(row.items);
+    const roll = /^(?:roll|\d*d\d+)$/i.test(words[0]?.text.trim() ?? '') ? words[0] : null;
+    const [name, description, ...others] = roll ? words.slice(1) : words;
+    if (!description || others.length || !LOOT_NAMES.includes(name.key) || !['description', 'effect'].includes(description.key)) return null;
+    return {
+        columns: [...(roll ? [{ key: 'roll', x: roll.x }] : []), { key: 'name', x: name.x }, { key: 'description', x: description.x }],
+        // "Name | Description" can be a table of anything.
+        generic: name.key === 'name',
+        consumable: name.key.startsWith('consumable')
+    };
+}
+
+/** The heading above a loot table ("ITEMS", "CONSUMABLES"): the kind of its rows, or null. */
+function lootTitle(rows, headerIndex, floor) {
+    const header = rows[headerIndex];
+    for (let i = headerIndex - 1; i > floor && header.y - rows[i].y < 150; i--) {
+        const text = cleanText(rows[i].items.map(it => it.str).join(' '));
+        const heading = rows[i].size > header.size * 1.15 || text === text.toUpperCase();
+        if (!heading || text.length >= 40 || /[.,:;]$/.test(text)) continue;
+        if (/\bconsumables?\b/i.test(text)) return 'consumable';
+        if (/\b(?:loot|items?)\b/i.test(text)) return 'loot';
+    }
+    return null;
+}
+
+/** Read the rows of a loot table. */
+function parseLootTable(rows, start, header, page) {
+    const { columns } = header;
+    const left = columns[0].x - 6;
+    const description = columns.at(-1);
+    const hasRoll = columns[0].key === 'roll';
+    const records = [];
+    let rowSize = null;
+    let end = start - 1;
+    let prev = rows[start - 1];
+    for (let i = start; i < rows.length; i++) {
+        const items = rows[i].items.filter(it => it.x >= left);
+        if (!items.length) continue;
+        const size = Math.max(...items.map(it => it.size));
+        rowSize ??= size;
+        const gap = rows[i].y - prev.y;
+        if (gap > rowSize * 5 || Math.abs(size - rowSize) > rowSize * 0.15 || rows[i].y > page.height * 0.95) break;
+        if (matchHeader(rows, i) || matchLootHeader(rows[i])) break;
+        // Text running across the columns is a paragraph below the table.
+        if (items.some(it => it.x < description.x - 3 && it.x + it.w > description.x + rowSize * 3)) break;
+        const cells = toCells({ items }, columns);
+        const record = records.at(-1);
+        // Without numbers, a name may also wrap: its rows are closer together, and the description goes on.
+        const wraps = record && gap < rowSize * 1.35 && !/[.!?)”"]$/.test(record.description);
+        if (hasRoll ? cells.roll : cells.name && !wraps) {
+            if (hasRoll && !/^\d+(?:\s*[-–]\s*\d+)?$/.test(cells.roll)) break;
+            // A heading below the table, set in the size of its rows
+            const isCaps = text => !/\p{Ll}/u.test(text);
+            if (!cells.description || (record && isCaps(cells.name) && !isCaps(record.name))) break;
+            records.push({ roll: cells.roll ?? '', name: cells.name, description: cells.description });
+        } else if (record && gap < rowSize * 1.8) {
+            record.name = cleanText(`${record.name} ${cells.name}`);
+            record.description = cleanText(`${record.description} ${cells.description}`);
+        } else break;
+        prev = rows[i];
+        end = i;
+    }
+    return { records: records.filter(r => r.name), end };
+}
+
+const buildLoot = (record, kind, page) => ({
+    kind,
+    name: formatName(record.name),
+    page,
+    roll: record.roll,
+    description: record.description ? `<p>${escapeHtml(record.description)}</p>` : '',
+    warnings: record.description ? [] : ['No description found']
+});
+
+/**
+ * Find weapon, armor, loot and consumable tables on every page.
  * @param {import('../pdf/extract.mjs').PageText[]} pages
  */
 export function parseEquipment(pages) {
     const results = [];
+    // Tables go on over several pages without repeating their titles.
+    let previous = null;
+    let previousLoot = null;
     for (const page of pages) {
         const rows = toRows(page.items);
         let floor = -1;
         let previousKind = null;
         for (let i = 0; i < rows.length; i++) {
+            const lootHeader = matchLootHeader(rows[i]);
+            if (lootHeader) {
+                const continued = previousLoot && page.number - previousLoot.page <= 1 ? previousLoot.kind : null;
+                const kind = lootHeader.consumable ? 'consumable' : (lootTitle(rows, i, floor) ?? continued ?? (lootHeader.generic ? null : 'loot'));
+                if (!kind) continue;
+                const { records, end } = parseLootTable(rows, i + 1, lootHeader, page);
+                if (!records.length) continue;
+                const region = { page: page.number, top: rows[i].y - rows[i].size, bottom: rows[end].y + 2 };
+                for (const record of records) {
+                    results.push(Object.defineProperty(buildLoot(record, kind, page.number), 'region', { value: region, enumerable: false }));
+                }
+                previousLoot = { kind, page: page.number };
+                i = floor = end;
+                continue;
+            }
             const header = matchHeader(rows, i);
             if (!header) continue;
             const title = tableTitle(rows, i, floor);
             const table = parseTable(rows, i + header.rows, header, page.number);
             // Without a readable title, a second weapon table directly after the first lists secondary weapons.
-            const inferred = !title && header.kind === 'weapon' && previousKind === 'weapon' ? 'Secondary Weapons' : title;
-            const items = header.kind === 'weapon' ? buildWeapons(table, inferred) : buildArmor(table, inferred);
+            const continued = previous?.kind === header.kind && page.number - previous.page <= 1 ? previous : null;
+            const ownTier = Number(title.match(/Tier\s*(\d)/i)?.[1] ?? 0) || tierHeading(rows, i, floor);
+            // Titles in a series of tables may only tell tiers and damage types apart.
+            const partial = !title || (/\b(?:physical|magic)\b/i.test(title) && !/primary|secondary/i.test(title));
+            let inferred = title;
+            if (partial && continued?.series) inferred = continued.secondary ? 'Secondary Weapons' : title;
+            else if (!title && header.kind === 'weapon' && previousKind === 'weapon') inferred = 'Secondary Weapons';
+            const series = !!ownTier || (partial && !!continued?.series);
+            const tier = ownTier || (series ? continued?.tier : null) || null;
+            const items = header.kind === 'weapon' ? buildWeapons(table, inferred, tier) : buildArmor(table, tier);
+            previous = { kind: header.kind, page: page.number, secondary: /secondary/i.test(inferred), tier, series };
             const region = { page: page.number, top: rows[i].y - rows[i].size, bottom: rows[table.end].y + 2 };
             for (const item of items) Object.defineProperty(item, 'region', { value: region, enumerable: false });
             results.push(...items);

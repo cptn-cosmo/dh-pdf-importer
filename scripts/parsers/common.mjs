@@ -35,6 +35,8 @@ export function cleanText(text) {
         .replace(/[ʼ`]/g, '’')
         .replace(/�/g, '')
         .replace(/\s+/g, ' ')
+        // A typographic hyphen (U+2010) before a space was added where a word broke at the line end.
+        .replace(/(\p{L}) ?\u2010 (?=\p{Ll})/gu, '$1')
         .trim();
 }
 
@@ -46,7 +48,7 @@ export function parseSigned(text) {
     return Number.isFinite(value) ? value : null;
 }
 
-const SMALL_WORDS = new Set(['a', 'an', 'and', 'as', 'at', 'but', 'by', 'for', 'in', 'of', 'on', 'or', 'the', 'to', 'with']);
+const SMALL_WORDS = new Set(['a', 'an', 'and', 'as', 'at', 'but', 'by', 'de', 'del', 'for', 'in', 'las', 'of', 'on', 'or', 'the', 'to', 'with']);
 
 /** Title-case names printed in capitals ("REGOLIENN, SORCERESS OF HELFAST SPIRE"). */
 export function formatName(text) {
@@ -139,7 +141,9 @@ export function renderParagraphs(entries, { secretQuestions = false } = {}) {
         // A new layout block is a new paragraph, unless it simply continues at the usual line spacing
         // (some PDFs put every line in its own text frame).
         const blockChanged =
-            prev && (line.ocr ? ocrGap(prev, line, spacing) : prev.block !== line.block && !continuesBlock(prev, line, spacing));
+            prev &&
+            !(/\u2010$/.test(prev.text) && /^\p{Ll}/u.test(line.text)) &&
+            (line.ocr ? ocrGap(prev, line, spacing) : prev.block !== line.block && !continuesBlock(prev, line, spacing));
         const heading = line.bold && !prev?.bold && text.length < 60;
         if (!current || bullet || fontChanged || labelled || blockChanged || heading || (prev?.bold && !line.bold)) {
             // Numbered options ("1. …" for a d8 roll) keep their numbers as an ordered list.
@@ -150,7 +154,7 @@ export function renderParagraphs(entries, { secretQuestions = false } = {}) {
             const last = current.runs.at(-1);
             // A word broken at the line end is joined without its hyphen; a hyphen or slash right after a
             // letter otherwise joins the parts as they are; a free-standing dash keeps its space.
-            if (last && prev?.softHyphen) last.text = last.text.replace(/-$/, '');
+            if (last && prev?.softHyphen) last.text = last.text.replace(/[-\u2010]$/, '');
             else if (last && !/\p{L}[-/]$/u.test(last.text)) last.text += ' ';
         }
         const copy = runs.map(r => ({ ...r }));

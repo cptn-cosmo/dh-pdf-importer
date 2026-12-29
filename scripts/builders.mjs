@@ -225,6 +225,14 @@ function buildArmor(entry, attribution) {
     };
 }
 
+/** Loot and consumables; the system supplies their icons. */
+function buildLoot(entry, attribution) {
+    return {
+        documentName: 'Item',
+        data: { name: entry.name, type: entry.kind, system: { description: entry.description, attribution } }
+    };
+}
+
 function buildJournal(entry, attribution, resolveLink, pdfSrc, linkAdversaries) {
     const mode = entry.mode ?? 'text';
     const textPages = mode === 'pdf' ? [] : entry.pages;
@@ -234,9 +242,9 @@ function buildJournal(entry, attribution, resolveLink, pdfSrc, linkAdversaries) 
         sort: (index + 1) * 100000,
         text: {
             format: 1,
-            content: (linkAdversaries ? linkAdversaries(page.html) : page.html).replace(/<p data-dhpi-link="([^"]+)"><\/p>/g, (_m, id) => {
+            content: (linkAdversaries ? linkAdversaries(page.html) : page.html).replace(/<p data-dhpi-link="([^"]+)"(?: data-dhpi-roll="([^"]+)")?><\/p>/g, (_m, id, roll) => {
                 const link = resolveLink?.(id);
-                return link ? `<p>${link}</p>` : '';
+                return link ? `<p>${roll ? `<strong>${roll}</strong> ` : ''}${link}</p>` : '';
             })
         }
     }));
@@ -404,6 +412,9 @@ export function buildDocument(entry, { attribution, resolveAdversaries, resolveL
             return buildWeapon(entry, attr);
         case 'armor':
             return buildArmor(entry, attr);
+        case 'loot':
+        case 'consumable':
+            return buildLoot(entry, attr);
         case 'ancestry':
             return buildAncestry(entry, attr);
         case 'community':

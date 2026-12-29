@@ -4,7 +4,8 @@
  */
 import { cleanText, formatName, renderParagraphs } from './common.mjs';
 
-export const LINK_PLACEHOLDER = id => `<p data-dhpi-link="${id}"></p>`;
+/** A link to an imported entry; `roll` is the number it has in a loot table. */
+export const LINK_PLACEHOLDER = (id, roll) => `<p data-dhpi-link="${id}"${roll ? ` data-dhpi-roll="${roll}"` : ''}></p>`;
 
 const escapeHtml = text => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -99,6 +100,15 @@ export function parseJournal(lines, bodySize, entries, title) {
     const inRegion = line =>
         regions.find(e => e.region.page === line.page && line.y >= e.region.top && line.y <= e.region.bottom);
 
+    // Prose is often set larger than the stat blocks the body size was measured on. Sizes that long lines
+    // of regular text are set in are not heading sizes.
+    const longLines = lines.filter(l => !consumed.has(l) && !inRegion(l) && !l.bold && l.text.length >= 40);
+    const proseChars = longLines.reduce((n, l) => n + l.text.length, 0);
+    const isProse = line =>
+        !line.bold && longLines.reduce((n, l) => (Math.abs(l.size - line.size) < 0.3 ? n + l.text.length : n), 0) > proseChars * 0.03;
+    // Neither are quotations below a chapter title.
+    const isQuote = text => /^[“"‘][^”"]*$|[”"]$/.test(text);
+
     const pageBreakSize = bodySize * 1.45;
     const subheadingSize = bodySize * 1.15;
     const pages = [];
@@ -126,13 +136,16 @@ export function parseJournal(lines, bodySize, entries, title) {
             for (const e of group) {
                 if (linked.has(e)) continue;
                 linked.add(e);
-                page.html += LINK_PLACEHOLDER(e.id);
+                page.html += LINK_PLACEHOLDER(e.id, e.roll);
             }
             continue;
         }
 
         const text = cleanText(line.text);
-        if (line.size >= pageBreakSize && text.length < 80 && /\p{L}/u.test(text)) {
+        // A large quotation mark set beside a quotation
+        if (/^[“”"]$/.test(text)) continue;
+        const canHead = line.size >= subheadingSize && !isProse(line) && !isQuote(text);
+        if (canHead && line.size >= pageBreakSize && text.length < 80 && /\p{L}/u.test(text)) {
             // Collect a heading that wraps over several lines.
             const parts = [asPrinted(line, text.replace(/^[■●•▪◆►›»]\s*/u, ''))];
             while (lines[i + 1] && Math.abs(lines[i + 1].size - line.size) < 0.5 && lines[i + 1].page === line.page && !consumed.has(lines[i + 1])) {
@@ -154,7 +167,7 @@ export function parseJournal(lines, bodySize, entries, title) {
             continue;
         }
         // Large numbers (a character sheet's Evasion, a difficulty scale) are values, not headings.
-        if (line.size >= subheadingSize && text.length < 80 && !/[.,;]$/.test(text) && /\p{L}/u.test(text)) {
+        if (canHead && text.length < 80 && !/[.,;]$/.test(text) && /\p{L}/u.test(text)) {
             flush();
             page ??= { name: title, html: '', firstPage: line.page };
             if (!pages.includes(page)) pages.push(page);

@@ -77,7 +77,7 @@ class WebImporter extends PdfImporter {
                 'toggle',
                 () => {
                     text.innerHTML = journal.pages[index].html;
-                    for (const link of text.querySelectorAll('[data-dhpi-link]')) link.textContent = `→ ${names.get(link.dataset.dhpiLink) ?? ''}`;
+                    for (const link of text.querySelectorAll('[data-dhpi-link]')) link.textContent = `→ ${link.dataset.dhpiRoll ? `${link.dataset.dhpiRoll} ` : ''}${names.get(link.dataset.dhpiLink) ?? ''}`;
                 },
                 { once: true }
             );

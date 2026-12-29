@@ -1,6 +1,7 @@
 /**
  * Entry point turning extracted PDF pages into importable entries.
  */
+import { preparePages } from '../pdf/cards.mjs';
 import { layoutDocument } from '../pdf/layout.mjs';
 import { guessAttribution } from './attribution.mjs';
 import { parseEquipment } from './equipment.mjs';
@@ -15,12 +16,13 @@ import { findVersions } from './versions.mjs';
  * @param {string} [options.fileName]
  */
 export function parseDocument(extracted, { fileName = '' } = {}) {
-    const { lines, bodySize, pageOffset } = layoutDocument(extracted.pages);
+    const pages = preparePages(extracted.pages);
+    const { lines, bodySize, pageOffset } = layoutDocument(pages);
     const warnings = [];
     if (!lines.length) warnings.push('noText');
     const emptyPages = extracted.pages.filter(p => !p.items.some(i => i.str.trim())).map(p => p.number);
 
-    const entries = [...parseStatBlocks(lines), ...parseEquipment(extracted.pages), ...parseOptions(lines, bodySize)];
+    const entries = [...parseStatBlocks(lines), ...parseEquipment(pages), ...parseOptions(lines, bodySize)];
     entries.sort((a, b) => a.page - b.page);
     // Text recognised by OCR may contain misread words; let the review screen flag those entries.
     // Whole pages recognised with OCR, and pages with text recognised inside images.

@@ -224,7 +224,9 @@ function buildLines(items, page, block) {
             italic: visible.every(r => r.italic),
             bold: visible.every(r => r.bold),
             // Recognised by OCR: sizes are estimates and there is no font information.
-            ocr: solid.some(p => p.ocr)
+            ocr: solid.some(p => p.ocr),
+            // The tier badge of a stat block card (see cards.mjs)
+            card: solid.some(p => p.card)
         });
     }
     return lines;
@@ -334,6 +336,11 @@ function markSoftHyphens(lines) {
     }
     for (let i = 0; i < lines.length - 1; i++) {
         const line = lines[i];
+        // Layout programs that hyphenate use the typographic hyphen (U+2010) only for that.
+        if (/\p{L}\u2010$/u.test(line.text)) {
+            line.softHyphen = true;
+            continue;
+        }
         const left = line.text.match(/(\p{L}+)-$/u)?.[1];
         const right = lines[i + 1].text.match(/^(\p{Ll}+)/u)?.[1];
         if (!left || !right) continue;

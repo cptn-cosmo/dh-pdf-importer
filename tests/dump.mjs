@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { loadNodePdfjs } from './pdfjs-node.mjs';
 import { extractPdf } from '../scripts/pdf/extract.mjs';
 import { applyNodeImageOcr, applyNodeOcr } from './ocr-node.mjs';
+import { preparePages } from '../scripts/pdf/cards.mjs';
 import { layoutDocument } from '../scripts/pdf/layout.mjs';
 
 const pdfjs = await loadNodePdfjs();
@@ -11,7 +12,7 @@ const extracted = await extractPdf(pdfjs, new Uint8Array(fs.readFileSync(process
 if (process.argv.includes('--ocr')) applyNodeOcr(process.argv[2], extracted);
 if (process.argv.includes('--images')) await applyNodeImageOcr(process.argv[2], extracted, pdfjs, only ? [only] : null);
 const { pages } = extracted;
-const { lines, bodySize } = layoutDocument(pages);
+const { lines, bodySize } = layoutDocument(preparePages(pages));
 console.log('body size', bodySize);
 let block = -1;
 for (const l of lines) {
