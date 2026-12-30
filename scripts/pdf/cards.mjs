@@ -4,8 +4,10 @@
  *  - letter-spaced headings stored with their spacing: "T I E R 1 S TA N D A R D"
  *  - stat blocks set as cards: a tier badge beside the name, a grid with the labels above their values,
  *    and an attack line whose separators are drawn instead of typed
+ *  - stat blocks set as cards with a difficulty badge and icons (see badge-cards.mjs)
  */
 import { RANGE_PATTERN, cleanText } from '../parsers/common.mjs';
+import { takeBadgeCards } from './badge-cards.mjs';
 
 /** @typedef {import('./extract.mjs').TextItem} TextItem */
 
@@ -269,6 +271,6 @@ export function preparePages(pages) {
         }
         const cards = readGrids(items);
         if (cards !== items) items = closeGaps(joinStatLines(cards));
-        return { ...page, items };
+        return { ...page, ...takeBadgeCards(items, page.height) };
     });
 }

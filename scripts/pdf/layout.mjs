@@ -226,7 +226,9 @@ function buildLines(items, page, block) {
             // Recognised by OCR: sizes are estimates and there is no font information.
             ocr: solid.some(p => p.ocr),
             // The tier badge of a stat block card (see cards.mjs)
-            card: solid.some(p => p.card)
+            card: solid.some(p => p.card),
+            // Known to start a paragraph (see badge-cards.mjs)
+            paragraph: solid.some(p => p.paragraph)
         });
     }
     return lines;
@@ -245,7 +247,8 @@ export function layoutDocument(pages) {
 
     let block = 0;
     const pageLines = pages.map(page => {
-        const leaves = xyCut(page.items, bodySize);
+        // Cards taken out of the page (see badge-cards.mjs) are regions of their own.
+        const leaves = [...xyCut(page.items, bodySize), ...(page.cards ?? [])];
         return leaves.flatMap(leaf => buildLines(leaf, page.number, block++));
     });
 

@@ -144,8 +144,9 @@ export function renderParagraphs(entries, { secretQuestions = false } = {}) {
             prev &&
             !(/\u2010$/.test(prev.text) && /^\p{Ll}/u.test(line.text)) &&
             (line.ocr ? ocrGap(prev, line, spacing) : prev.block !== line.block && !continuesBlock(prev, line, spacing));
-        const heading = line.bold && !prev?.bold && text.length < 60;
-        if (!current || bullet || fontChanged || labelled || blockChanged || heading || (prev?.bold && !line.bold)) {
+        // In a narrow card a bold phrase can fill a line: "**Spend a Fear**" / "to cause a large fruit to fall".
+        const weightChanged = !line.card && ((line.bold && !prev?.bold && text.length < 60) || (prev?.bold && !line.bold));
+        if (!current || bullet || line.paragraph || fontChanged || labelled || blockChanged || weightChanged) {
             // Numbered options ("1. …" for a d8 roll) keep their numbers as an ordered list.
             current = { runs: [], bullet, ordered: bullet && /^\s*\d+\./.test(text), font: line.font };
             paragraphs.push(current);
@@ -291,7 +292,8 @@ export const damageTypeOf = text =>
 export function parseCosts(text) {
     const costs = [];
     const head = text.slice(0, 120);
-    const re = /\b(mark|spend)\s+(a|an|one|two|three|four|\d+)\s+(stress|fear|hope|hp|hit points?)\b/gi;
+    // "Spend Fear to …" is one Fear, but "Spend Fear to spotlight them as usual" is no cost of the feature.
+    const re = /\b(mark|spend)\s+(?:(a|an|one|two|three|four|\d+)\s+|(?=fear:|fear\s+to\b(?![^.]*\bas usual)))(stress|fear|hope|hp|hit points?)\b/gi;
     for (const match of head.matchAll(re)) {
         // Only costs paid by the feature user, not effects inflicted on targets ("the target must mark a
         // Stress", "must also mark a Stress", "cannot mark a Stress and instead must mark HP").
@@ -299,7 +301,7 @@ export function parseCosts(text) {
         if (/(must|cannot|can['’]?t|target|they|them|each|pc|to)(\s+(also|then|instead|immediately|additionally))?\s*$/.test(before)) continue;
         const resource = match[3].toLowerCase();
         const key = resource === 'hp' || resource.startsWith('hit') ? 'hitPoints' : resource;
-        const amount = NUMBER_WORDS[match[2].toLowerCase()] ?? Number(match[2]);
+        const amount = NUMBER_WORDS[(match[2] ?? 'a').toLowerCase()] ?? Number(match[2]);
         if (!Number.isFinite(amount)) continue;
         if (!costs.some(c => c.key === key)) costs.push({ key, value: amount });
     }

@@ -330,6 +330,40 @@ const buildLoot = (record, kind, page) => ({
 });
 
 /**
+ * Cells centred vertically put a row's number and name between the lines of its description. When a table has
+ * as many numbers and names as descriptions (told apart by the space between them), line them up at the top.
+ */
+function alignLootRows(items) {
+    const rows = toRows(items);
+    const header = rows.map(matchLootHeader).findIndex(h => h?.columns[0].key === 'roll');
+    if (header < 0) return items;
+    const columns = matchLootHeader(rows[header]).columns;
+    const cells = { roll: [], name: [], description: [] };
+    const top = Math.max(...rows[header].items.map(i => i.y));
+    for (const item of items.filter(i => i.str.trim() && i.y > top + 3 && i.x >= columns[0].x - 6).toSorted((a, b) => a.y - b.y)) {
+        const column = columns.findLast(c => item.x >= c.x - 10) ?? columns[0];
+        const groups = cells[column.key];
+        const last = groups.at(-1)?.at(-1);
+        if (last && item.y - last.y < last.size * 1.45) groups.at(-1).push(item);
+        else groups.push([item]);
+    }
+    // Only numbers standing in larger type; the rows of other tables line up already.
+    const rolls = cells.roll.filter(g => g.length === 1 && /^\d+(?:\s*[-–]\s*\d+)?$/.test(g[0].str.trim()));
+    const count = rolls.length;
+    if (count < 2 || cells.name.length < count || cells.description.length < count) return items;
+    if (!rolls.every(([roll], n) => roll.size > cells.description[n][0].size * 1.1 && Math.abs(roll.y - cells.name[n][0].y) < roll.size)) return items;
+    const moved = new Map();
+    for (let n = 0; n < count; n++) {
+        const { y, size } = cells.description[n][0];
+        moved.set(rolls[n][0], { ...rolls[n][0], x: columns[0].x, y, size });
+        const nameTop = cells.name[n][0].y;
+        for (const item of cells.name[n]) moved.set(item, { ...item, x: columns[1].x, y: y + item.y - nameTop });
+        for (const item of cells.description[n]) moved.set(item, { ...item, x: Math.max(item.x, columns[2].x) });
+    }
+    return items.map(i => moved.get(i) ?? i);
+}
+
+/**
  * Find weapon, armor, loot and consumable tables on every page.
  * @param {import('../pdf/extract.mjs').PageText[]} pages
  */
@@ -339,7 +373,7 @@ export function parseEquipment(pages) {
     let previous = null;
     let previousLoot = null;
     for (const page of pages) {
-        const rows = toRows(page.items);
+        const rows = toRows(alignLootRows(page.items));
         let floor = -1;
         let previousKind = null;
         for (let i = 0; i < rows.length; i++) {

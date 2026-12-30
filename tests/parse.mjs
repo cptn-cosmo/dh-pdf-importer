@@ -37,6 +37,7 @@ if (process.argv.includes('--json')) {
                     ? `features [${e.features.map(f => f.name).join(', ')}]\n     desc: ${e.description.slice(0, 140)}`
                     : e.kind === 'domainCard'
                     ? `L${e.level} ${e.domain} ${e.typeText}->${e.cardType} recall ${e.recallCost} :: ${e.description.slice(0, 120)}`
+                    : e.kind === 'loot' || e.kind === 'consumable' ? `roll ${e.roll || '-'} :: ${e.description}`
                     : e.kind === "weapon" ? `${e.variantLabel} T${e.tier} ${e.secondary ? "secondary" : "primary"} ${e.trait} ${e.range} ${e.damage?.formula} ${e.damageType} ${e.burden} :: ${e.description}`
                     : `${e.variantLabel} T${e.tier} ${e.thresholds.major}/${e.thresholds.severe} score ${e.score} :: ${e.description}`;
         console.log(`[p${e.page ?? '-'}] ${e.kind.toUpperCase()} ${e.name}  ${stats}`);

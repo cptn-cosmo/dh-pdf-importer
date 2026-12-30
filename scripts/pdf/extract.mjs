@@ -33,6 +33,10 @@ import { applyTransform, readPath } from './paths.mjs';
 
 export { MISSING_GLYPH };
 
+/** Nothing but control codes: glyph numbers, not text. */
+// eslint-disable-next-line no-control-regex
+const CONTROL_CODES = /^(?=.*[\x00-\x08\x0e-\x1f\x7f-\x9f])[\x00-\x1f\x7f-\x9f\s]+$/s;
+
 /** "HP" or "Stress" labels with neither a number nor tick-box characters after them. */
 function pipLabels(items) {
     return items.filter(item => {
@@ -213,6 +217,7 @@ export async function extractPdf(pdfjs, data, { onProgress } = {}) {
         }
 
         const items = [];
+        let unmapped = 0;
         for (const item of content.items) {
             if (!item.str) continue;
             const [a, b, c, d, e, f] = item.transform;
@@ -222,6 +227,11 @@ export async function extractPdf(pdfjs, data, { onProgress } = {}) {
             const skewed = Math.abs(c) > Math.abs(d) * 0.1;
             const size = Math.abs(d) || Math.abs(a) || item.height;
             if (!size) continue;
+            // Fonts without any character mapping come out as control codes.
+            if (CONTROL_CODES.test(item.str)) {
+                unmapped++;
+                continue;
+            }
             const font = fontNames.get(item.fontName) ?? '';
             // Glyphs without a Unicode mapping come out as private-use code points. Keep the raw text and
             // the font so they can be recovered later (see glyphs.mjs); show them as MISSING_GLYPH meanwhile.
@@ -239,6 +249,8 @@ export async function extractPdf(pdfjs, data, { onProgress } = {}) {
                 italic: skewed || /italic|oblique|[-,]it$/i.test(font)
             });
         }
+        // A page set in such a font has no text worth reading (maybe a page number): offer it for OCR.
+        if (unmapped > items.filter(i => i.str.trim()).length && unmapped > 10) items.length = 0;
         fixTinySizes(items);
         const unique = removeOverprint(items);
         items.splice(0, items.length, ...unique);

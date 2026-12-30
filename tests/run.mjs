@@ -74,6 +74,9 @@ const EXPECTED = {
     // that go on over several pages; subclasses for the core classes. 21 of the adversaries are vessels,
     // two of them without guns
     '@SRC/Pirateheart__v_01.pdf': { adversary: 308, environment: 66, weapon: 105, secondary: 26, armor: 37, loot: 36, consumable: 36, subclass: 10, ancestry: 6, community: 8, journal: 1, attacks: 306, withHp: 308, withStress: 308, withFeatures: 308, withThresholds: 274, hordeDamage: 34 },
+    // Centred cards beside the text: the difficulty in a badge, icons instead of labels ("5/8 4 3"), the motives in
+    // a panel at the bottom; a loot table with centred cells; page 3 in a font without any character mapping
+    '@SRC/Bane-of-the-Amberhag_adventure-1.pdf': { adversary: 20, environment: 8, loot: 9, journal: 1, attacks: 20, withHp: 20, withStress: 20, withFeatures: 20, withThresholds: 19, hordeDamage: 4, emptyPages: 2 },
     '@SRC/COTBR_Book_Pages.pdf': { weapon: 48, secondary: 20, armor: 8, loot: 4, consumable: 4, adversary: 11, environment: 10, journal: 1, attacks: 11, withHp: 11, withStress: 11, withFeatures: 11, hordeDamage: 1 }
 };
 
@@ -103,7 +106,7 @@ for (const [file, { ocr, recover, images, ...expected }] of Object.entries(EXPEC
     let unresolved = 0;
     if (recover) unresolved = (await recoverGlyphs(extracted.pages, async regions => ocrRegionsNode(full, regions))).remaining;
     const result = parseDocument(extracted, { fileName: path.basename(name) });
-    const actual = { noText: result.warnings.includes('noText') ? 1 : 0, unresolved, versions: result.versions.length };
+    const actual = { noText: result.warnings.includes('noText') ? 1 : 0, unresolved, versions: result.versions.length, emptyPages: result.emptyPages.length };
     for (const e of result.entries) {
         actual[e.kind] = (actual[e.kind] ?? 0) + 1;
         if (e.attack) actual.attacks = (actual.attacks ?? 0) + 1;

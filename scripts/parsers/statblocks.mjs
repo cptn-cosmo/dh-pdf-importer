@@ -24,9 +24,10 @@ import { MISSING_GLYPH } from '../pdf/extract.mjs';
 
 // The type may be followed by the horde size, "(2/HP)", or a tag of the setting: "(Umbra-Touched)".
 const TIER_LINE = /^Tier\s*([1-4])\s*([A-Za-z][A-Za-z/ ]*?)\s*(?:\(\s*(\d+)\s*\/\s*HP\s*\)|\(\s*(\p{L}[\p{L}\s'’-]{0,30}?)\s*\))?\s*$/iu;
+// A dash can stand in for the colon: "Wail-Action-Mark a Stress to …", "Charge Action-Mark a Stress".
 // A bullet may precede the name, and a rating in parentheses can stand in for the dash: "Relentless (2) Passive: …"
 const FEATURE_START =
-    /^(?:[•●▪◦]\s*)?(?<name>[A-Z0-9“"'‘(…][^:]{0,80}?)(?:\s*[-–—:]|(?<=\))\s)\s*(?<form>Passive|Action|Reaction|Evolution)\s*(?:\((?<tag>[^)]{1,30})\)\s*)?[:.]\s*/;
+    /^(?:[•●▪◦]\s*)?(?<name>[A-Z0-9“"'‘(…][^:]{0,80}?)(?:\s*[-–—:]|(?<=\))\s|\s(?=Action\s*-\s*(?:Mark|Spend)\b))\s*(?<form>Passive|Action|Reaction|Evolution)\s*(?:\((?<tag>[^)]{1,30})\)\s*)?(?:[:.]|[-–—](?=\s*[A-Z]))\s*/;
 /**
  * Read a tier line. The difficulty may share it: "Tier 1 Horde (5/HP); Difficulty 10". Whatever word is
  * printed before that number, nothing else can stand there.
@@ -164,6 +165,18 @@ function matchHeadedFeature(text) {
 }
 
 /**
+ * A feature printed without its form, after a finished one: "**Fearsome Crow:** Mark a Stress to …". Only where
+ * the other features do have a form, on a bold name of several words. A cost makes it an action.
+ */
+function matchFormlessFeature(lines, index) {
+    const line = lines[index];
+    if (!lines[0].card || !line.runs[0]?.bold || !/[.!?]$/.test(lines[index - 1]?.text ?? '')) return null;
+    const feature = matchHeadedFeature(line.text);
+    if (!feature || !feature.name.includes(' ') || !line.runs[0].text.includes(':')) return null;
+    return { ...feature, form: parseCosts(line.text.slice(feature.offset)).length ? 'action' : 'passive', lines: 1 };
+}
+
+/**
  * Split the feature section of a stat block into features.
  * @param {import('../pdf/layout.mjs').Line[]} lines
  * @param {object} options
@@ -179,7 +192,10 @@ export function parseFeatures(lines, { secretQuestions = false } = {}) {
             headingForm = heading[1].toLowerCase();
             continue;
         }
-        const start = matchFeatureStart(lines, i) ?? (headingForm ? { ...matchHeadedFeature(lines[i].text), form: headingForm, lines: 1 } : null);
+        const start =
+            matchFeatureStart(lines, i) ??
+            (headingForm ? { ...matchHeadedFeature(lines[i].text), form: headingForm, lines: 1 } : null) ??
+            matchFormlessFeature(lines, i);
         if (start?.name) {
             current = { name: start.name, form: start.form, entries: [] };
             features.push(current);
@@ -290,7 +306,7 @@ export function findStatBlocks(lines) {
         if (!tierLine) return;
         const { match, difficulty } = tierLine;
         const words = match[2].toLowerCase().split(/[\s/]+/);
-        if (!words.some(w => ADVERSARY_TYPES.includes(w) || ENVIRONMENT_TYPES.includes(w) || w === 'vessel')) return;
+        if (!words.some(w => ADVERSARY_TYPES.includes(w) || ENVIRONMENT_TYPES.includes(w) || w === 'vessel' || (line.card && w === 'environment'))) return;
         anchors.push({ index, match, difficulty });
     });
 
@@ -597,7 +613,7 @@ export function parseEnvironment(block) {
         difficulty: difficulty && /\d/.test(difficulty[1]) ? Number(difficulty[1]) : block.difficulty,
         potentialAdversaries: parsePotentialAdversaries(adversaryText),
         features,
-        warnings: [...(features.length ? [] : ['No features found']), ...missingGlyphWarnings(features, statText)]
+        warnings: [...(words.includes('environment') ? ['Type not printed, using Event'] : []), ...(features.length ? [] : ['No features found']), ...missingGlyphWarnings(features, statText)]
     };
 }
 
